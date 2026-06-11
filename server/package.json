@@ -1,0 +1,22 @@
+{
+  "name": "agentic-office-server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Mission control for the Agentic Office: spawns Gemini CLI agents wired to the MongoDB MCP server and streams their work to the office UI",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "mock": "RUNNER=mock node src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "mongodb": "^6.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.8.0"
+  }
+}

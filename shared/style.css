@@ -103,9 +103,55 @@ header.top a:hover { color: var(--accent); }
 .controls button:hover { border-color: var(--accent); color: var(--accent); }
 
 .follow {
-  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%);
   background: var(--card); font-size: 12px; padding: 5px 12px;
 }
+
+/* mission ask bar */
+.askbar {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; z-index: 11; width: min(480px, 80vw);
+}
+.askbar .askdot {
+  width: 9px; height: 9px; border-radius: 50%; flex: none;
+  background: #d9486c; transition: background 0.3s;
+}
+.askbar .askdot.on { background: #4aa873; }
+.askbar input {
+  flex: 1; font: inherit; font-size: 13px; color: var(--ink);
+  background: rgba(255, 255, 255, 0.7); border: 1px solid var(--line);
+  border-radius: 9px; padding: 6px 10px; outline: none;
+}
+.askbar input:focus { border-color: var(--accent); }
+.askbar button {
+  font: inherit; font-size: 13px; font-weight: 700; color: #fff;
+  background: var(--accent); border: 0; border-radius: 9px;
+  padding: 6px 14px; cursor: pointer;
+}
+.askbar button:hover { filter: brightness(1.07); }
+
+/* mission result card */
+.result-card {
+  position: fixed; right: 12px; bottom: 64px; z-index: 12;
+  width: min(380px, 86vw); max-height: 55vh;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.result-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--line);
+}
+.result-head button {
+  font: inherit; border: 0; background: none; cursor: pointer;
+  color: var(--ink-soft); font-size: 13px;
+}
+.result-card pre {
+  margin: 0; padding: 10px 12px; overflow: auto;
+  font-size: 12px; line-height: 1.55; white-space: pre-wrap;
+  font-family: ui-monospace, Menlo, monospace; color: var(--ink);
+}
+
+body.compact .askbar, body.compact .result-card { display: none; }
 
 #fatal {
   position: absolute; top: 0; left: 0; right: 0;

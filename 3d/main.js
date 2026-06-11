@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createSim, LAYOUT, activityLabel, wbVisible, WB_OPS } from '../shared/sim.js';
 import { initUI, param } from '../shared/ui.js';
 import { createVoice } from '../shared/voice.js';
+import { initMissions, missionScreens } from '../shared/mission.js';
 
 const sim = createSim(+(param('seed', 20260611)));
 const voice = createVoice();
@@ -22,6 +23,7 @@ const ui = initUI({
 });
 if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
+initMissions(sim, ui);
 
 // ---------------------------------------------------------------- renderer / scene
 
@@ -928,12 +930,36 @@ function randomCodeLine() {
   return segs;
 }
 function updateMonitor(ms, dt) {
+  const owner = sim.agents[ms.deskId];
+  const onMission = owner.state === 'mission';
   const active = sim.deskActive(ms.deskId);
   ms.acc += dt;
   const interval = active ? 0.16 : 1.2;
   if (ms.acc < interval) return;
   ms.acc = 0;
   const c = ms.ctx;
+  if (onMission) {
+    // real streamed model output, terminal style
+    c.fillStyle = '#0e1a16';
+    c.fillRect(0, 0, 256, 160);
+    c.fillStyle = '#173028';
+    c.fillRect(0, 0, 256, 16);
+    c.fillStyle = '#7cd6a2';
+    c.font = 'bold 10px Menlo, monospace';
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillText('● MISSION · gemini + mongodb', 6, 4);
+    const screen = missionScreens.get(owner.id);
+    const lines = screen && screen.lines.length ? screen.lines : ['(connecting to mission…)'];
+    c.font = '10px Menlo, monospace';
+    c.fillStyle = '#bfe8cf';
+    lines.slice(-9).forEach((line, i) => c.fillText(line.slice(0, 42), 6, 22 + i * 13));
+    if (Math.floor(sim.time * 3) % 2) {
+      c.fillStyle = '#7cd6a2';
+      c.fillRect(6, 22 + Math.min(9, lines.length) * 13, 7, 10);
+    }
+    ms.tex.needsUpdate = true;
+    return;
+  }
   c.fillStyle = active ? '#141c28' : '#10151e';
   c.fillRect(0, 0, 256, 160);
   if (active) {

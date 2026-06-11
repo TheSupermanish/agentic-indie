@@ -231,6 +231,7 @@ const CHATS = [
 
 export function activityLabel(a) {
   switch (a.state) {
+    case 'mission': return ['🛰️', 'on a mission'];
     case 'work': return ['💻', 'coding'];
     case 'read': case 'pickbook': case 'shelve': return ['📚', 'reading'];
     case 'coffee_brew': case 'coffee_sip': return ['☕', 'coffee'];
@@ -536,11 +537,14 @@ export function createSim(seed = 20260611) {
 
   // ------------------------------------------------ meetings
 
+  const inMission = (a) => a.state === 'mission' || (a.state === 'walk' && a.headedTo === 'mission');
+
   function startMeeting() {
     sim.meeting.phase = 'announce';
     sim.meeting.t = 0;
     emit('📣 Standup! Everyone to the meeting table');
     for (const a of agents) {
+      if (inMission(a)) continue; // real work beats standup
       interrupt(a);
       const seat = LAYOUT.meeting.seats[a.id];
       walkTo(a, seat.x, seat.z, 'meeting', () => {
@@ -559,10 +563,17 @@ export function createSim(seed = 20260611) {
     }
     m.t += dt;
     if (m.phase === 'announce') {
-      const allSeated = agents.every((a) => a.state === 'meetingWait');
+      const expected = agents.filter((a) => !inMission(a));
+      const allSeated = expected.length > 0 && expected.every((a) => a.state === 'meetingWait');
       if (allSeated || m.t > 16) {
+        const attendees = agents.filter((a) => a.state === 'meetingWait');
+        if (attendees.length === 0) {
+          m.phase = 'none';
+          nextMeetingT = sim.time + rand(rng, 60, 90);
+          return;
+        }
         m.phase = 'active'; m.t = 0;
-        m.presenter = Math.floor(rng() * agents.length);
+        m.presenter = attendees[Math.floor(rng() * attendees.length)].id;
         const p = agents[m.presenter];
         p.sitting = false;
         for (const a of agents) { if (a.state === 'meetingWait') setState(a, 'meeting', 9999); }
@@ -585,7 +596,7 @@ export function createSim(seed = 20260611) {
         m.phase = 'none';
         nextMeetingT = sim.time + rand(rng, 120, 180);
         emit('✅ Standup done, back to work');
-        for (const a of agents) toIdle(a, rand(rng, 0.3, 1.6));
+        for (const a of agents) { if (!inMission(a)) toIdle(a, rand(rng, 0.3, 1.6)); }
       }
     }
   }
@@ -769,6 +780,7 @@ export function createSim(seed = 20260611) {
       case 'wander':
         if (a.stateT >= a.dur) decide(a);
         break;
+      case 'mission': // real external work; the server ends it via sim.endMission
       case 'meetingWait':
       case 'meeting':
         break;
@@ -850,7 +862,43 @@ export function createSim(seed = 20260611) {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   };
 
-  sim.deskActive = (i) => agents[i].state === 'work';
+  sim.deskActive = (i) => agents[i].state === 'work' || agents[i].state === 'mission';
+
+  // ---------------------------------------------- real missions (server-driven)
+
+  sim.startMission = (id) => {
+    const a = agents[id];
+    if (!a || a.state === 'mission') return;
+    interrupt(a);
+    const desk = DESKS[a.deskId];
+    walkTo(a, desk.chair.x, desk.chair.z, 'mission', () => {
+      a.x = desk.chair.x; a.z = desk.chair.z;
+      a.sitting = true; face(a, 0, desk.faceZ);
+      setState(a, 'mission', 1e9);
+    });
+    emit(`🛰️ ${a.name} picked up a real mission`);
+  };
+
+  sim.endMission = (id, ok = true) => {
+    const a = agents[id];
+    if (!a || !inMission(a)) return;
+    a.path = null; a.onArrive = null; a.headedTo = null; a.sitting = false;
+    releaseStations(a);
+    if (ok) {
+      setState(a, 'celebrate', 2.4);
+      say(a, 'mission complete!! ✅', 'say', 2.4);
+      emit(`✅ ${a.name} completed the mission`);
+    } else {
+      setState(a, 'idle', 1.2);
+      say(a, 'mission failed 😞', 'say', 2.4);
+      emit(`❌ ${a.name} could not finish the mission`);
+    }
+  };
+
+  sim.missionSay = (id, text) => {
+    const a = agents[id];
+    if (a) say(a, text, 'say', 3);
+  };
 
   // validate that every station standing spot is reachable
   const spots = [

@@ -4,6 +4,7 @@
 import { createSim, LAYOUT, ROOM, NAV, activityLabel, wbVisible, WB_OPS } from '../shared/sim.js';
 import { initUI, param } from '../shared/ui.js';
 import { createVoice } from '../shared/voice.js';
+import { initMissions } from '../shared/mission.js';
 
 const S = 26;            // pixels per meter
 const PAD = 14;          // dark margin around the floor
@@ -43,6 +44,7 @@ const ui = initUI({
 if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') setWatch(-1); });
+initMissions(sim, ui);
 
 const ff = Math.min(+(param('ff', 0)), 900);
 for (let r = 0; r < ff; r += 30) sim.advance(Math.min(30, ff - r));
@@ -219,15 +221,16 @@ function drawDesk(d, t) {
     rr(cx - 9, my - 5, 18, 13, 2, '#2c3340');
     ctx.fillStyle = '#454d5e'; ctx.fillRect(cx - 2, my + 8, 4, 2);
     if (active) {
-      ctx.fillStyle = '#16202e'; ctx.fillRect(cx - 7, my - 3, 14, 9);
-      const cols = ['#7cd6a2', '#f2c97c', '#8fb8f2', '#e89cc5'];
+      const onMission = sim.agents[d.id].state === 'mission';
+      ctx.fillStyle = onMission ? '#0e1a16' : '#16202e'; ctx.fillRect(cx - 7, my - 3, 14, 9);
+      const cols = onMission ? ['#7cd6a2', '#bfe8cf', '#7cd6a2', '#e8f5ec'] : ['#7cd6a2', '#f2c97c', '#8fb8f2', '#e89cc5'];
       for (let li = 0; li < 4; li++) {
-        const idx = Math.floor(t * 2) + li + d.id * 7;
+        const idx = Math.floor(t * (onMission ? 4 : 2)) + li + d.id * 7;
         ctx.fillStyle = cols[idx % cols.length];
         ctx.fillRect(cx - 6, my - 2 + li * 2, 3 + (idx * 37 % 8), 1);
       }
       if (Math.floor(t * 2) % 2) { ctx.fillStyle = '#dfe8f2'; ctx.fillRect(cx + 4, my + 4, 2, 1); }
-      ctx.fillStyle = 'rgba(140,200,255,0.10)'; ctx.fillRect(cx - 9, my - 5, 18, 15);
+      ctx.fillStyle = onMission ? 'rgba(124,214,162,0.16)' : 'rgba(140,200,255,0.10)'; ctx.fillRect(cx - 9, my - 5, 18, 15);
     } else {
       ctx.fillStyle = '#222936'; ctx.fillRect(cx - 7, my - 3, 14, 9);
       ctx.fillStyle = '#39455a'; ctx.fillRect(cx - 2, my + 1, 2, 1);
