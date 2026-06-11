@@ -1,0 +1,131 @@
+/* Agentic Office · shared look for both versions */
+
+:root {
+  --ink: #4a4257;
+  --ink-soft: #7a7188;
+  --card: rgba(255, 255, 255, 0.82);
+  --line: rgba(74, 66, 87, 0.12);
+  --accent: #8d7bf2;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Avenir Next", "Hiragino Maru Gothic ProN", ui-rounded, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 700px at 15% -10%, #ffe9f2 0%, rgba(255, 233, 242, 0) 60%),
+    radial-gradient(1000px 700px at 110% 10%, #e3f2ff 0%, rgba(227, 242, 255, 0) 55%),
+    radial-gradient(900px 700px at 50% 120%, #eafaef 0%, rgba(234, 250, 239, 0) 60%),
+    #f6f1fb;
+}
+
+.hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+.hud > * { pointer-events: auto; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(74, 66, 87, 0.10);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+header.top {
+  position: absolute; top: 12px; left: 12px;
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 12px; font-size: 14px;
+}
+header.top .logo { font-size: 17px; }
+header.top .badge {
+  background: var(--accent); color: #fff; border-radius: 8px;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; letter-spacing: 0.4px;
+}
+header.top nav { display: flex; gap: 10px; margin-left: 6px; }
+header.top a { color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+header.top a:hover { color: var(--accent); }
+
+.chip {
+  background: rgba(255, 255, 255, 0.7); border: 1px solid var(--line);
+  border-radius: 8px; padding: 2px 8px;
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-soft);
+}
+
+.roster {
+  position: absolute; top: 12px; right: 12px;
+  padding: 8px; width: 188px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.roster-item {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; padding: 4px 7px; border-radius: 9px; cursor: pointer;
+  transition: background 0.15s;
+}
+.roster-item:hover { background: rgba(141, 123, 242, 0.10); }
+.roster-item.active { background: rgba(141, 123, 242, 0.16); }
+.roster-item .dot {
+  width: 11px; height: 11px; border-radius: 50%;
+  border: 1.5px solid rgba(74, 66, 87, 0.25); flex: none;
+}
+.roster-item .rname { font-weight: 700; width: 44px; }
+.roster-item .ract { color: var(--ink-soft); font-size: 11px; white-space: nowrap; }
+
+.log {
+  position: absolute; left: 12px; bottom: 12px;
+  display: flex; flex-direction: column; gap: 4px;
+  max-width: 340px;
+}
+.log-entry {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; padding: 4px 10px;
+  font-size: 11.5px; color: var(--ink);
+  animation: log-in 0.25s ease-out;
+  width: fit-content; max-width: 100%;
+}
+@keyframes log-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.controls {
+  position: absolute; right: 12px; bottom: 12px;
+  display: flex; gap: 6px; padding: 6px;
+}
+.controls button {
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: rgba(255, 255, 255, 0.75); border: 1px solid var(--line);
+  border-radius: 9px; padding: 5px 10px; cursor: pointer; min-width: 42px;
+}
+.controls button:hover { border-color: var(--accent); color: var(--accent); }
+
+.follow {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  background: var(--card); font-size: 12px; padding: 5px 12px;
+}
+
+#fatal {
+  position: absolute; top: 0; left: 0; right: 0;
+  background: #d9486c; color: #fff; font-size: 12px;
+  padding: 6px 12px; z-index: 99;
+}
+
+body.compact .roster, body.compact .log, body.compact header.top nav { display: none; }
+
+/* 2D page: the canvas sits in a framed card, centered */
+.stage-2d {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.frame-2d {
+  background: #5c5470;
+  padding: 10px; border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(74, 66, 87, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.frame-2d canvas { display: block; border-radius: 9px; image-rendering: pixelated; }
+
+/* 3D page: full-bleed canvas */
+.stage-3d canvas { position: fixed; inset: 0; display: block; }

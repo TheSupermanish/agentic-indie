@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agentic Office · Compare</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚖️</text></svg>" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #28233a; }
+    body {
+      display: flex; flex-direction: column;
+      font-family: "Avenir Next", ui-rounded, -apple-system, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      padding: 9px 16px; color: #cfc7e2; font-size: 13px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    header b { color: #fff; }
+    header a { color: #a99bf0; text-decoration: none; }
+    .panes { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; min-height: 0; }
+    .pane { position: relative; border-radius: 12px; overflow: hidden; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .tag {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      background: rgba(40, 35, 58, 0.75); color: #fff; font-size: 11px; font-weight: 700;
+      padding: 4px 12px; border-radius: 999px; letter-spacing: 1px; pointer-events: none;
+    }
+    @media (max-width: 900px) { .panes { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <b>⚖️ Agentic Office · 2D vs 3D</b>
+    <span>same brain, same seed, two bodies</span>
+    <a href="./index.html">← home</a>
+  </header>
+  <div class="panes">
+    <div class="pane">
+      <iframe id="f2d" title="2D office"></iframe>
+      <span class="tag">2D · CANVAS</span>
+    </div>
+    <div class="pane">
+      <iframe id="f3d" title="3D office"></iframe>
+      <span class="tag">3D · THREE.JS</span>
+    </div>
+  </div>
+  <script>
+    const seed = new URLSearchParams(location.search).get('seed') || '20260611';
+    document.getElementById('f2d').src = `./2d/index.html?compact=1&seed=${seed}`;
+    document.getElementById('f3d').src = `./3d/index.html?compact=1&seed=${seed}`;
+  </script>
+</body>
+</html>
