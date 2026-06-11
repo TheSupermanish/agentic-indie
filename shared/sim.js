@@ -286,6 +286,7 @@ export function createSim(seed = 20260611) {
     dirX: 0, dirZ: DESKS[i].faceZ,
     state: 'work', stateT: 0, dur: 5 + i * 1.7 + rng() * 3,
     path: null, pathI: 0, onArrive: null, headedTo: null,
+    stallT: 0, lastWpD: Infinity,
     sitting: true, carrying: null, bookColor: 0,
     bubble: null, nextBubbleT: rand(rng, 1.5, 5),
     partner: -1, lockedBy: -1, lockTarget: -1,
@@ -356,6 +357,7 @@ export function createSim(seed = 20260611) {
     a.sitting = false;
     if (!path || path.length === 0) { onArrive(); return; }
     a.path = path; a.pathI = 0; a.onArrive = onArrive; a.headedTo = tag;
+    a.stallT = 0; a.lastWpD = Infinity;
     setState(a, 'walk', 9999);
   }
 
@@ -607,29 +609,81 @@ export function createSim(seed = 20260611) {
 
     switch (a.state) {
       case 'walk': {
-        let remaining = WALK_SPEED * dt;
-        while (remaining > 0 && a.path) {
-          const t = a.path[a.pathI];
-          const dx = t.x - a.x, dz = t.z - a.z;
-          const d = Math.hypot(dx, dz);
-          if (d < 1e-4) {
-            a.pathI++;
-            if (a.pathI >= a.path.length) {
-              a.path = null;
-              const cb = a.onArrive; a.onArrive = null; a.headedTo = null;
-              if (cb) cb();
-              break;
-            }
-            continue;
+        if (!a.path) { setState(a, 'idle', 0.5); break; }
+        const wp = a.path[a.pathI];
+        const dx = wp.x - a.x, dz = wp.z - a.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.14) {
+          a.pathI++;
+          a.lastWpD = Infinity;
+          if (a.pathI >= a.path.length) {
+            a.path = null;
+            const cb = a.onArrive; a.onArrive = null; a.headedTo = null;
+            if (cb) cb();
           }
-          const step = Math.min(d, remaining);
-          a.x += (dx / d) * step; a.z += (dz / d) * step;
-          a.dirX = dx / d; a.dirZ = dz / d;
-          a.walkPhase += step * 5.2;
-          remaining -= step;
-          if (step >= d - 1e-4) {
+          break;
+        }
+        const dirX = dx / d, dirZ = dz / d;
+        const cur = cellOf(a.x, a.z);
+        // standing on furniture (a seat we just left): walk straight out, no steering
+        const escaping = !walkable(cur.i, cur.j);
+        let mx = dirX, mz = dirZ, slow = 1;
+        if (!escaping) {
+          // steer around nearby agents; slow down when someone is right ahead,
+          // and bias to the right so two walkers slide past each other
+          let ax = 0, az = 0;
+          for (const b of agents) {
+            if (b === a || b.sitting) continue;
+            const ox = a.x - b.x, oz = a.z - b.z;
+            const od = Math.hypot(ox, oz);
+            if (od > 0.62 || od < 1e-5) continue;
+            const w = (0.62 - od) / 0.62;
+            ax += (ox / od) * w * 1.3;
+            az += (oz / od) * w * 1.3;
+            const ahead = (-ox * dirX - oz * dirZ) / od;
+            if (ahead > 0.55) {
+              ax += dirZ * w * 0.9;
+              az += -dirX * w * 0.9;
+              if (od < 0.42) slow = 0.4;
+            }
+          }
+          // cap steering below forward thrust so a walker can always creep
+          // past a stationary blocker instead of hovering in equilibrium
+          const al = Math.hypot(ax, az);
+          if (al > 0.85) { ax *= 0.85 / al; az *= 0.85 / al; }
+          mx = dirX + ax; mz = dirZ + az;
+          const ml = Math.hypot(mx, mz) || 1;
+          mx /= ml; mz /= ml;
+        }
+        const step = Math.min(WALK_SPEED * slow * dt, d);
+        let nx = a.x + mx * step, nz = a.z + mz * step;
+        if (!escaping) {
+          const c = cellOf(nx, nz);
+          if (!walkable(c.i, c.j)) {
+            // steering would push off the validated path: fall back to the plain
+            // path direction, which A* and LOS smoothing already cleared (a tiny
+            // graze into the inflated margin around furniture is fine and is
+            // exactly what that margin exists for)
+            nx = a.x + dirX * step; nz = a.z + dirZ * step;
+          }
+        }
+        a.walkPhase += Math.hypot(nx - a.x, nz - a.z) * 5.2;
+        a.x = nx; a.z = nz;
+        a.dirX = mx; a.dirZ = mz;
+        // stall watchdog: require real progress (5cm) toward the waypoint,
+        // otherwise we are frozen or orbiting a blocker: skip ahead or replan
+        if (d < a.lastWpD - 0.05) { a.lastWpD = d; a.stallT = 0; }
+        else a.stallT += dt;
+        if (a.stallT > 0.9) {
+          a.stallT = 0; a.lastWpD = Infinity;
+          const next = a.path[a.pathI + 1];
+          if (next && losClear(a.x, a.z, next.x, next.z)) {
             a.pathI++;
-            if (a.pathI >= a.path.length) {
+          } else {
+            const dest = a.path[a.path.length - 1];
+            const p2 = findPath(a.x, a.z, dest.x, dest.z);
+            if (p2 && p2.length) { a.path = p2; a.pathI = 0; }
+            else {
               a.path = null;
               const cb = a.onArrive; a.onArrive = null; a.headedTo = null;
               if (cb) cb();
@@ -739,10 +793,40 @@ export function createSim(seed = 20260611) {
     for (const s of stations.lounge) if (s.heldBy >= 0 && !usingRead(agents[s.heldBy])) s.heldBy = -1;
   }
 
+  // gentle separation so agents never stand inside each other; seated agents
+  // and busy station users are immovable, only loose agents get nudged
+  const nudgeable = (x) => !x.sitting &&
+    (x.state === 'idle' || x.state === 'wander' || x.state === 'walk' || x.state === 'celebrate');
+  function tryNudge(ag, ddx, ddz) {
+    const X = ag.x + ddx, Z = ag.z + ddz;
+    const c = cellOf(X, Z);
+    if (walkable(c.i, c.j)) { ag.x = X; ag.z = Z; }
+  }
+  function separate(dt) {
+    for (let i = 0; i < agents.length; i++) {
+      for (let j = i + 1; j < agents.length; j++) {
+        const A = agents[i], B = agents[j];
+        if (A.partner === B.id) continue; // chat pairs stand close on purpose
+        const mA = nudgeable(A), mB = nudgeable(B);
+        if (!mA && !mB) continue;
+        let ox = B.x - A.x, oz = B.z - A.z;
+        let od = Math.hypot(ox, oz);
+        if (od >= 0.4) continue;
+        if (od < 1e-4) { ox = 0.01; oz = 0.013 * (i + 1); od = Math.hypot(ox, oz); }
+        const corr = (0.4 - od) * Math.min(1, 10 * dt);
+        const ux = ox / od, uz = oz / od;
+        const share = mA && mB ? 0.5 : 1;
+        if (mA) tryNudge(A, -ux * corr * share, -uz * corr * share);
+        if (mB) tryNudge(B, ux * corr * share, uz * corr * share);
+      }
+    }
+  }
+
   function step(dt) {
     sim.time += dt;
     meetingTick(dt);
     for (const a of agents) stepAgent(a, dt);
+    separate(dt);
     sim.machineActive = agents.some((a) => a.state === 'coffee_brew');
     sweep(dt);
   }

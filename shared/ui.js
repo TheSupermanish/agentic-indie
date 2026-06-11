@@ -6,7 +6,7 @@ export function param(name, dflt = null) {
   return v === null ? dflt : v;
 }
 
-export function initUI({ mode, otherHref, onSpeed, onPause, onAgentClick }) {
+export function initUI({ mode, otherHref, onSpeed, onPause, onAgentClick, onSound }) {
   const hud = document.createElement('div');
   hud.className = 'hud';
   hud.innerHTML = `
@@ -24,6 +24,7 @@ export function initUI({ mode, otherHref, onSpeed, onPause, onAgentClick }) {
     <aside class="card roster" id="hud-roster"></aside>
     <div class="log" id="hud-log"></div>
     <div class="card controls">
+      <button id="hud-sound" title="voice while following an agent">🔊</button>
       <button id="hud-pause" title="pause / play">⏸</button>
       <button id="hud-speed" title="simulation speed">1×</button>
     </div>
@@ -61,6 +62,12 @@ export function initUI({ mode, otherHref, onSpeed, onPause, onAgentClick }) {
     $('#hud-pause').textContent = paused ? '▶' : '⏸';
     onPause && onPause(paused);
   });
+  let soundOn = true;
+  $('#hud-sound').addEventListener('click', () => {
+    soundOn = !soundOn;
+    $('#hud-sound').textContent = soundOn ? '🔊' : '🔇';
+    onSound && onSound(soundOn);
+  });
 
   rosterEl.addEventListener('click', (e) => {
     const item = e.target.closest('[data-agent]');
@@ -91,6 +98,7 @@ export function initUI({ mode, otherHref, onSpeed, onPause, onAgentClick }) {
       followEl.hidden = !text;
       if (text) followEl.textContent = text;
     },
+    hideSound() { $('#hud-sound').style.display = 'none'; },
     showFatal,
   };
 }

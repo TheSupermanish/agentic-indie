@@ -30,9 +30,15 @@ Then open:
 | Action | Where | What |
 | --- | --- | --- |
 | Drag / scroll | 3D | orbit and zoom the dollhouse |
-| Click an agent (or roster) | 3D | follow that agent (Esc or click floor to stop) |
-| Click roster name | 2D | highlight that agent for a few seconds |
+| Click an agent (or roster) | 3D | follow that agent and hear them talk (Esc or click floor to stop) |
+| Click roster name | 2D | watch that agent and hear them talk (click again or Esc to stop) |
+| 🔊 button | both | mute / unmute agent voices |
 | ⏸ / speed button | both | pause, or cycle 1x → 2x → 4x → 0.5x |
+
+While following someone you also hear their chat partner and the standup
+presenter, so conversations make sense. Voices use the browser's built-in
+speech synthesis: each agent gets a distinct natural system voice (novelty
+voices are filtered out) with a slightly different pitch and pace.
 
 ## URL parameters
 
@@ -48,9 +54,12 @@ Then open:
 ```
 shared/sim.js    the brain: layout, A* pathfinding on a 0.5m grid, agent state
                  machines (work / read / coffee / whiteboard / chat / standup),
-                 speech bubbles, event feed. Fixed 60 Hz steps + seeded RNG,
-                 so it is fully deterministic.
+                 collision avoidance (steer-around + yield + separation, with a
+                 stall watchdog that replans), speech bubbles, event feed.
+                 Fixed 60 Hz steps + seeded RNG, so it is fully deterministic.
 shared/ui.js     the HUD both pages share (roster, log, clock, controls).
+shared/voice.js  text-to-speech for the selected agent via the Web Speech API,
+                 with curated natural voices and per-agent pitch profiles.
 2d/main.js       pixel-art renderer. Pure canvas, y-sorted entities,
                  procedural sprites, drifting clouds, CRT-free cozy look.
 3d/main.js       three.js renderer. Procedural chibi characters, soft shadows,

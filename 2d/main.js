@@ -3,6 +3,7 @@
 
 import { createSim, LAYOUT, ROOM, NAV, activityLabel, wbVisible, WB_OPS } from '../shared/sim.js';
 import { initUI, param } from '../shared/ui.js';
+import { createVoice } from '../shared/voice.js';
 
 const S = 26;            // pixels per meter
 const PAD = 14;          // dark margin around the floor
@@ -18,21 +19,30 @@ canvas.width = LO_W; canvas.height = LO_H;
 const ctx = canvas.getContext('2d');
 
 const sim = createSim(+(param('seed', 20260611)));
+const voice = createVoice();
 const DEBUG = !!param('debug');
 let speed = 1, paused = false;
-let watchId = -1, watchT = 0;
+let watchId = -1;
+
+function setWatch(id) {
+  watchId = id;
+  if (id >= 0) {
+    const mic = voice.supported && voice.enabled ? ' · 🔊' : '';
+    ui.setFollow(`👀 watching ${sim.agents[id].name}${mic} · Esc to stop`);
+  } else ui.setFollow(null);
+}
 
 const ui = initUI({
   mode: '2D',
   otherHref: '../3d/index.html' + location.search,
   onSpeed: (s) => { speed = s; },
   onPause: (p) => { paused = p; },
-  onAgentClick: (id) => {
-    watchId = id; watchT = 4;
-    ui.setFollow(`👀 watching ${sim.agents[id].name}`);
-  },
+  onAgentClick: (id) => setWatch(id === watchId ? -1 : id),
+  onSound: (on) => voice.setEnabled(on),
 });
+if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') setWatch(-1); });
 
 const ff = Math.min(+(param('ff', 0)), 900);
 for (let r = 0; r < ff; r += 30) sim.advance(Math.min(30, ff - r));
@@ -453,7 +463,7 @@ function drawAgent(a, t) {
   }
 
   // watch arrow
-  if (watchId === a.id && watchT > 0) {
+  if (watchId === a.id) {
     ctx.fillStyle = '#ffd76e';
     const ay = top - 11 + Math.abs(Math.sin(t * 6)) * -3;
     ctx.beginPath();
@@ -565,7 +575,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (!paused) sim.advance(dt * speed);
-  if (watchT > 0) { watchT -= dt; if (watchT <= 0) { watchId = -1; ui.setFollow(null); } }
+  voice.tick(sim, watchId);
 
   for (const e of sim.takeEvents()) ui.log(e.text);
   rosterT -= dt;

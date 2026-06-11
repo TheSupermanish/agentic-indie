@@ -6,8 +6,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSim, LAYOUT, activityLabel, wbVisible, WB_OPS } from '../shared/sim.js';
 import { initUI, param } from '../shared/ui.js';
+import { createVoice } from '../shared/voice.js';
 
 const sim = createSim(+(param('seed', 20260611)));
+const voice = createVoice();
 let speed = 1, paused = false, followId = -1;
 
 const ui = initUI({
@@ -16,7 +18,9 @@ const ui = initUI({
   onSpeed: (s) => { speed = s; },
   onPause: (p) => { paused = p; },
   onAgentClick: (id) => setFollow(id),
+  onSound: (on) => voice.setEnabled(on),
 });
+if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
 
 // ---------------------------------------------------------------- renderer / scene
@@ -1103,8 +1107,10 @@ function updateAgent(c, dt, t) {
 
 function setFollow(id) {
   followId = id;
-  if (id >= 0) ui.setFollow(`▶ following ${sim.agents[id].name} · Esc or click the floor to stop`);
-  else ui.setFollow(null);
+  if (id >= 0) {
+    const mic = voice.supported && voice.enabled ? ' · 🔊' : '';
+    ui.setFollow(`▶ following ${sim.agents[id].name}${mic} · Esc or click the floor to stop`);
+  } else ui.setFollow(null);
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') setFollow(-1); });
 
@@ -1173,6 +1179,7 @@ function frame(now) {
   }
 
   for (const c of chars) updateAgent(c, dt, t);
+  voice.tick(sim, followId);
   for (const ms of monitorScreens) updateMonitor(ms, dt);
   redrawWhiteboard();
   skyT -= dt;
