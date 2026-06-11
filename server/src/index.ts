@@ -152,7 +152,11 @@ async function serveStatic(res: ServerResponse, urlPath: string): Promise<void> 
   }
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+    res.writeHead(200, {
+      'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      // always revalidate: stale CSS/JS after a deploy is worse than the tiny refetch
+      'cache-control': 'no-cache',
+    });
     res.end(data);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
