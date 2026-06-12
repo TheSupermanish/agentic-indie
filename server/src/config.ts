@@ -42,4 +42,20 @@ export const CONFIG = {
   runner: get('RUNNER', 'gemini'),
   missionTimeoutMs: Number(get('MISSION_TIMEOUT_MS', '240000')),
   geminiApiKey: get('GEMINI_API_KEY', ''),
+  // Band coordination layer: 'mock' = in-process hub, 'live' = app.band.ai
+  bandMode: get('BAND_MODE', 'mock'),
+  bandRestUrl: get('BAND_REST_URL', 'https://app.band.ai/api/v1'),
+  bandWsUrl: get('BAND_WS_URL', 'wss://app.band.ai/api/v1/socket/websocket'),
+  // AI/ML API inference: 'mock' = scripted crew (no key needed), 'live' = api.aimlapi.com
+  llmMode: get('LLM_MODE', 'mock'),
+  aimlApiKey: get('AIMLAPI_KEY', ''),
+  aimlBaseUrl: get('AIMLAPI_BASE_URL', 'https://api.aimlapi.com/v1'),
 } as const;
+
+/** Per-crew-member Band credentials, e.g. BAND_NOVA_AGENT_ID / BAND_NOVA_API_KEY. */
+export function bandCredsFor(name: string): { agentId: string; apiKey: string } | null {
+  const prefix = `BAND_${name.toUpperCase()}_`;
+  const agentId = get(`${prefix}AGENT_ID`);
+  const apiKey = get(`${prefix}API_KEY`);
+  return agentId && apiKey ? { agentId, apiKey } : null;
+}
