@@ -6,7 +6,7 @@
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { CONFIG, REPO_ROOT, SERVER_DATA_DIR } from './config.ts';
+import { CONFIG, REPO_ROOT, SERVER_DATA_DIR, WORKSPACE_DIR } from './config.ts';
 import { connectMongo, memoryCount, mongoReady, recentMemories, recentTasks, recordTask } from './memory.ts';
 import { buildMissionPrompt } from './prompt.ts';
 import { GeminiRunner } from './gemini-runner.ts';
@@ -39,11 +39,13 @@ try {
   crew = new CrewRuntime({
     kanbanFile: join(SERVER_DATA_DIR, 'kanban.json'),
     knowledgeFile: join(SERVER_DATA_DIR, 'knowledge.json'),
+    filesRoot: join(WORKSPACE_DIR, 'files'),
   });
   crew.onTraffic((t) => broadcast('crew:traffic', t));
   crew.onMission((m) => broadcast('crew:mission', m));
   crew.kanban.onChange((cards) => broadcast('kanban:update', { cards }));
   crew.knowledge.onSave((entry) => broadcast('kb:update', { entry: { ...entry, embedding: undefined } }));
+  crew.files.onSave((file) => broadcast('files:update', { file }));
   await crew.start();
 } catch (err) {
   crew = null;
@@ -267,6 +269,23 @@ const server = createServer(async (req, res) => {
         });
       }
       return sendJson(res, 200, { entries: crew.knowledge.list(50).map(strip) });
+    }
+
+    if (path === '/api/files' && req.method === 'GET') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      return sendJson(res, 200, { files: crew.files.list() });
+    }
+
+    const fileMatch = path.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
+    if (fileMatch && req.method === 'GET') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      try {
+        const content = crew.files.read(decodeURIComponent(fileMatch[1]), decodeURIComponent(fileMatch[2]));
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+        return res.end(content);
+      } catch {
+        return sendJson(res, 404, { error: 'file not found' });
+      }
     }
 
     const roomMatch = path.match(/^\/api\/crew\/room\/([^/]+)\/(log|message)$/);

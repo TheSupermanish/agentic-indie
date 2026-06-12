@@ -264,6 +264,20 @@ body.compact .kanban-overlay { display: none; }
 .shelf-item-body { font-size: 12px; line-height: 1.5; color: var(--ink); margin-top: 5px; white-space: pre-wrap; }
 .shelf-empty { color: var(--ink-soft); font-size: 12.5px; text-align: center; padding: 40px 0; }
 
+/* filing cabinet (business files) */
+.files-split { flex: 1; display: flex; overflow: hidden; }
+.files-split .shelf-list { flex: 1; }
+.files-item { cursor: pointer; }
+.files-item:hover { border-color: var(--accent); }
+.files-preview {
+  width: 46%; border-left: 1px solid var(--line); overflow: auto;
+  background: rgba(255, 255, 255, 0.55);
+}
+.files-preview pre {
+  margin: 0; padding: 12px; font-size: 11.5px; line-height: 1.5;
+  white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; color: var(--ink);
+}
+
 /* 2D page: the canvas sits in a framed card, centered */
 .stage-2d {
   position: fixed; inset: 0;

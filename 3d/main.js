@@ -535,6 +535,30 @@ LAYOUT.desks.forEach(buildDesk);
   scene.add(g);
 }
 
+// filing cabinet (business files)
+{
+  const c = LAYOUT.cabinet;
+  const g = new THREE.Group();
+  g.position.set(c.x, 0, c.z);
+  const H = 1.08;
+  const body = new THREE.Mesh(new RoundedBoxGeometry(c.w, H, c.d, 2, 0.02), mat('#9aa2b0', 0.55));
+  body.position.y = H / 2;
+  g.add(body);
+  for (let i = 0; i < 3; i++) {
+    const fy = H / 6 + i * (H / 3);
+    const front = new THREE.Mesh(new THREE.BoxGeometry(0.05, H / 3 - 0.07, c.d - 0.14), mat('#c3cad6', 0.5));
+    front.position.set(-c.w / 2 + 0.01, fy, 0);
+    g.add(front);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.18), mat('#5c5470', 0.4));
+    handle.position.set(-c.w / 2 - 0.015, fy, 0);
+    g.add(handle);
+  }
+  addShadows(g);
+  g.userData.files = true; // click opens the business files
+  clickables.push(g);
+  scene.add(g);
+}
+
 // coffee corner
 let machineLight, machineSpout = new THREE.Vector3();
 {
@@ -1159,9 +1183,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hits = ray.intersectObjects(clickables, true);
   if (hits.length) {
     let o = hits[0].object;
-    while (o && o.userData.agentId === undefined && !o.userData.kanban && !o.userData.shelf) o = o.parent;
+    while (o && o.userData.agentId === undefined && !o.userData.kanban && !o.userData.shelf && !o.userData.files) o = o.parent;
     if (o?.userData.kanban) { crew?.openKanban(); return; }
     if (o?.userData.shelf) { crew?.openShelf(); return; }
+    if (o?.userData.files) { crew?.openFiles(); return; }
     if (o) { setFollow(o.userData.agentId); return; }
   }
   setFollow(-1);

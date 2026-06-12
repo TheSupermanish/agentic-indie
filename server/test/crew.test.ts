@@ -11,11 +11,16 @@ import { mockChatFor } from '../src/crew/mock-llm.ts';
 import type { ChatFn } from '../src/crew/agent.ts';
 import type { Mission } from '../src/crew/frontdesk.ts';
 import type { CrewMemberDef } from '../src/crew/roles.ts';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { waitFor } from './util.ts';
+
+const tmpFiles = () => mkdtempSync(join(tmpdir(), 'crew-files-'));
 
 test('a mission runs end to end through Band coordination', async () => {
   const hub = new MockBandHub();
-  const runtime = new CrewRuntime({ hub, chatFor: mockChatFor, log: () => {} });
+  const runtime = new CrewRuntime({ hub, chatFor: mockChatFor, filesRoot: tmpFiles(), log: () => {} });
   const missions: Mission[] = [];
   const traffic: TrafficEntry[] = [];
   const columnsSeen: string[] = [];
@@ -75,6 +80,11 @@ test('a mission runs end to end through Band coordination', async () => {
   const log = runtime.roomLog(mission.roomId);
   assert.ok(log.some((t) => /FINAL REPORT/.test(t.content)));
 
+  // the maker filed a real deliverable into the cabinet
+  const filed = runtime.files.list();
+  assert.ok(filed.some((f) => f.name === 'mochi-draft.md'), `expected mochi-draft.md, got ${filed.map((f) => f.name).join(', ')}`);
+  assert.match(runtime.files.read(filed[0].room, 'mochi-draft.md'), /Draft by Mochi/);
+
   // mission knowledge landed on the bookshelf and was mirrored to Band org memory
   assert.ok(runtime.knowledge.count() >= 1, 'Nova saves the mission outcome');
   const shelf = await runtime.knowledge.search('mission outcome launch tweet');
@@ -88,7 +98,7 @@ test('a mission runs end to end through Band coordination', async () => {
 
 test('two missions run in parallel rooms without crosstalk', async () => {
   const hub = new MockBandHub();
-  const runtime = new CrewRuntime({ hub, chatFor: mockChatFor, log: () => {} });
+  const runtime = new CrewRuntime({ hub, chatFor: mockChatFor, filesRoot: tmpFiles(), log: () => {} });
   await runtime.start();
 
   const [a, b] = await Promise.all([
@@ -122,6 +132,7 @@ test('a stalled crew member trips the mission timeout', async () => {
     hub,
     chatFor: () => silent,
     missionTimeoutMs: 150,
+    filesRoot: tmpFiles(),
     log: () => {},
   });
   const updates: Mission[] = [];
@@ -179,7 +190,7 @@ test('an agent recovers from a bad mention via the tool error and retries', asyn
       usage: { promptTokens: 0, completionTokens: 0 },
     };
   };
-  const runtime = new CrewRuntime({ hub, chatFor: () => flaky, log: () => {} });
+  const runtime = new CrewRuntime({ hub, chatFor: () => flaky, filesRoot: tmpFiles(), log: () => {} });
   await runtime.start();
   const mission = await runtime.startMission('Exercise the retry path');
   await waitFor(

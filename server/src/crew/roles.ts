@@ -30,6 +30,8 @@ Hard rules of the platform:
   mission's card: move it to in_progress when work starts and review when it goes to Beep.
 - The bookshelf is the shared knowledge base. kb_recall before starting non-trivial work;
   kb_save one concise reusable insight when you finish something worth remembering.
+- Deliverables are real files: file_write your finished artifact (code, copy, brief) into
+  the mission folder so it lands in the office filing cabinet, then reference it by name.
 - Keep messages under 250 words, concrete and skimmable. No pleasantries, no meta-commentary.`;
 
 export const CREW: CrewMemberDef[] = [

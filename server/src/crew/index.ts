@@ -4,12 +4,14 @@
 import { CONFIG } from '../config.ts';
 import { createBandConnection, type MockBandHub } from '../band/index.ts';
 import type { TrafficEntry } from '../band/types.ts';
+import { FileStore } from '../files.ts';
 import { KanbanStore } from '../kanban.ts';
 import { KnowledgeStore } from '../knowledge.ts';
 import { sharedLlm } from '../llm.ts';
 import { CrewAgent, type ChatFn } from './agent.ts';
 import { Frontdesk, type Mission } from './frontdesk.ts';
 import { kanbanTools } from './kanban-tools.ts';
+import { fileTools } from './file-tools.ts';
 import { kbTools } from './kb-tools.ts';
 import { mockChatFor } from './mock-llm.ts';
 import { CREW, FRONTDESK_DESCRIPTION, FRONTDESK_NAME, type CrewMemberDef } from './roles.ts';
@@ -27,6 +29,8 @@ export interface CrewRuntimeOptions {
   kanbanFile?: string | null;
   /** knowledge base persistence path; default null = memory only */
   knowledgeFile?: string | null;
+  /** business files root directory (required; tests pass a temp dir) */
+  filesRoot: string;
   missionTimeoutMs?: number;
   log?: (line: string) => void;
 }
@@ -37,6 +41,7 @@ export class CrewRuntime {
   readonly agents: CrewAgent[] = [];
   readonly kanban: KanbanStore;
   readonly knowledge: KnowledgeStore;
+  readonly files: FileStore;
   private frontdesk: Frontdesk;
   private trafficListeners: Array<(t: TrafficEntry) => void> = [];
   private missionListeners: Array<(m: Mission) => void> = [];
@@ -44,14 +49,15 @@ export class CrewRuntime {
   private roomLogs = new Map<string, TrafficEntry[]>();
   private log: (line: string) => void;
 
-  constructor(opts: CrewRuntimeOptions = {}) {
+  constructor(opts: CrewRuntimeOptions) {
     this.log = opts.log ?? ((line) => console.log(line));
     this.kanban = new KanbanStore(opts.kanbanFile ?? null);
     this.knowledge = new KnowledgeStore(
       opts.knowledgeFile ?? null,
       CONFIG.llmMode === 'live' ? (texts) => sharedLlm().embed(texts) : null,
     );
-    const tools = [...kanbanTools(this.kanban), ...kbTools(this.knowledge)];
+    this.files = new FileStore(opts.filesRoot);
+    const tools = [...kanbanTools(this.kanban), ...kbTools(this.knowledge), ...fileTools(this.files)];
     const chatFor =
       opts.chatFor ??
       (CONFIG.llmMode === 'live'

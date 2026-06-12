@@ -51,6 +51,7 @@ export const LAYOUT = {
   whiteboard: { x: 2.6, z: -6, w: 2.6, h: 1.3 },
   wbSpot: { x: 2.6, z: -5.0, fx: 0, fz: -1 },
   coffee: { x: -7.45, z: -0.6, w: 0.7, d: 1.9 },
+  cabinet: { x: 7.45, z: 0.6, w: 0.7, d: 1.1 },
   coffeeSpot: { x: -6.75, z: -0.6, fx: -1, fz: 0 },
   lounge: {
     rug: { x: 6.0, z: 3.8, r: 1.8 },
@@ -78,6 +79,8 @@ for (const d of DESKS) OBSTACLES.push({ x0: d.x - d.w / 2, z0: d.z - d.d / 2, x1
   OBSTACLES.push({ x0: s.x - s.w / 2, z0: s.z - s.d / 2, x1: s.x + s.w / 2, z1: s.z + s.d / 2 });
   const c = LAYOUT.coffee;
   OBSTACLES.push({ x0: c.x - c.w / 2, z0: c.z - c.d / 2, x1: c.x + c.w / 2, z1: c.z + c.d / 2 });
+  const fc = LAYOUT.cabinet;
+  OBSTACLES.push({ x0: fc.x - fc.w / 2, z0: fc.z - fc.d / 2, x1: fc.x + fc.w / 2, z1: fc.z + fc.d / 2 });
   for (const p of LAYOUT.plants) OBSTACLES.push({ x0: p.x - 0.3, z0: p.z - 0.3, x1: p.x + 0.3, z1: p.z + 0.3 });
   const ac = LAYOUT.lounge.seats[0];
   OBSTACLES.push({ x0: ac.x - 0.45, z0: ac.z - 0.45, x1: ac.x + 0.45, z1: ac.z + 0.45 });

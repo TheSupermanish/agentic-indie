@@ -61,6 +61,10 @@ function hitFurniture(e) {
   const sx0 = wx(s.x - s.w / 2);
   const sy0 = wy(s.z - s.d / 2);
   if (x >= sx0 - 4 && x <= sx0 + s.w * S + 4 && y >= sy0 - 4 && y <= sy0 + s.d * S + 4) return 'shelf';
+  const f = LAYOUT.cabinet;
+  const fx0 = wx(f.x - f.w / 2);
+  const fy0 = wy(f.z - f.d / 2);
+  if (x >= fx0 - 4 && x <= fx0 + f.w * S + 4 && y >= fy0 - 4 && y <= fy0 + f.d * S + 4) return 'files';
   return null;
 }
 canvas.addEventListener('click', (e) => {
@@ -68,6 +72,7 @@ canvas.addEventListener('click', (e) => {
   const hit = hitFurniture(e);
   if (hit === 'kanban') crew.openKanban();
   if (hit === 'shelf') crew.openShelf();
+  if (hit === 'files') crew.openFiles();
 });
 canvas.addEventListener('mousemove', (e) => {
   if (!crew) return;
@@ -315,6 +320,18 @@ function drawShelf() {
       const bh = 9 + Math.floor(hsh * 4);
       ctx.fillRect(x0 + 3 + b * 3.5, ry + 12 - bh, 3, bh);
     }
+  }
+}
+
+function drawCabinet() {
+  const c = LAYOUT.cabinet;
+  const x0 = wx(c.x - c.w / 2), y0 = wy(c.z - c.d / 2), w = c.w * S, h = c.d * S;
+  rr(x0, y0, w, h, 2, '#9aa2b0', '#7d8595');
+  const dh = (h - 8) / 3;
+  for (let i = 0; i < 3; i++) {
+    const dy = y0 + 3 + i * (dh + 1);
+    ctx.fillStyle = '#c3cad6'; ctx.fillRect(x0 + 2, dy, w - 4, dh);
+    ctx.fillStyle = '#5c5470'; ctx.fillRect(x0 + w / 2 - 3, dy + dh / 2 - 1, 6, 2);
   }
 }
 
@@ -580,6 +597,7 @@ function draw() {
   ents.push({ key: LAYOUT.meeting.z + 0.62, draw: drawMeeting });
   LAYOUT.meeting.seats.forEach((s2, i) => ents.push({ key: s2.z - 0.05, draw: () => drawSeatCushion(s2, i) }));
   ents.push({ key: LAYOUT.shelf.z - LAYOUT.shelf.d / 2, draw: drawShelf });
+  ents.push({ key: LAYOUT.cabinet.z - LAYOUT.cabinet.d / 2, draw: drawCabinet });
   ents.push({ key: LAYOUT.coffee.z - LAYOUT.coffee.d / 2, draw: () => drawCoffee(t) });
   LAYOUT.plants.forEach((p, i) => ents.push({ key: p.z, draw: () => drawPlant(p, i, t) }));
   ents.push({ key: LAYOUT.lounge.seats[0].z - 0.1, draw: drawArmchair });

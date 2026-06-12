@@ -211,8 +211,76 @@ export async function initCrew(sim, ui) {
     loadShelf(e.target.querySelector('input').value.trim());
   });
 
+  // ------------------------------------------------------------- filing cabinet (business files)
+  const cabinet = document.createElement('div');
+  cabinet.className = 'kanban-overlay';
+  cabinet.hidden = true;
+  cabinet.innerHTML = `
+    <div class="kanban card shelf">
+      <div class="kanban-head">
+        <b>🗄 Filing cabinet · business files</b>
+        <span class="badge" id="files-count"></span>
+        <button id="files-close" type="button" title="close">✕</button>
+      </div>
+      <div class="files-split">
+        <div class="shelf-list" id="files-list"></div>
+        <div class="files-preview" id="files-preview" hidden><pre id="files-preview-body"></pre></div>
+      </div>
+    </div>`;
+  document.body.appendChild(cabinet);
+  const $f = (id) => cabinet.querySelector(id);
+
+  const renderFiles = (files) => {
+    $f('#files-count').textContent = `${files.length} files`;
+    $f('#files-list').innerHTML = files.length
+      ? files
+          .map(
+            (f) => `
+        <div class="shelf-item files-item" data-room="${esc(f.room)}" data-name="${esc(f.name)}">
+          <div class="shelf-item-head">
+            <b>📄 ${esc(f.name)}</b>
+            <span class="chip">${f.size} B</span>
+            <span class="shelf-date">${esc((f.modifiedAt ?? '').slice(0, 16).replace('T', ' '))}</span>
+          </div>
+          <div class="shelf-item-body">mission room: ${esc(f.room)}</div>
+        </div>`,
+          )
+          .join('')
+      : '<div class="shelf-empty">No deliverables yet. Finished missions file their work here.</div>';
+  };
+
+  const loadFiles = async () => {
+    try {
+      const res = await fetch('/api/files');
+      renderFiles((await res.json()).files ?? []);
+    } catch {
+      renderFiles([]);
+    }
+  };
+
+  cabinet.addEventListener('click', async (e) => {
+    if (e.target === cabinet) cabinet.hidden = true;
+    const item = e.target.closest('.files-item');
+    if (!item) return;
+    try {
+      const res = await fetch(`/api/files/${encodeURIComponent(item.dataset.room)}/${encodeURIComponent(item.dataset.name)}`);
+      $f('#files-preview-body').textContent = await res.text();
+      $f('#files-preview').hidden = false;
+    } catch {
+      $f('#files-preview-body').textContent = '(could not load file)';
+      $f('#files-preview').hidden = false;
+    }
+  });
+  $f('#files-close').addEventListener('click', () => { cabinet.hidden = true; });
+
   // ------------------------------------------------------------- live events
   const es = new EventSource('/api/events');
+
+  es.addEventListener('files:update', (e) => {
+    const { file } = JSON.parse(e.data);
+    ui.log(`🗄 New file in the cabinet: ${trunc(file.name, 40)}`);
+    if (!cabinet.hidden) loadFiles();
+  });
 
   es.addEventListener('kb:update', (e) => {
     const { entry } = JSON.parse(e.data);
@@ -278,6 +346,10 @@ export async function initCrew(sim, ui) {
     openShelf() {
       shelf.hidden = false;
       loadShelf();
+    },
+    openFiles() {
+      cabinet.hidden = false;
+      loadFiles();
     },
   };
 }

@@ -131,6 +131,10 @@ function workerChat(def: CrewMemberDef): ChatFn {
     const deliverable = WORKER_DELIVERABLES[def.name] ?? 'RESULT: done.';
     return result([
       mkCall('post_thought', { content: `${def.name} is working on: ${missionFrom(text).slice(0, 80)}` }),
+      mkCall('file_write', {
+        filename: `${def.name.toLowerCase()}-draft.md`,
+        content: `# Draft by ${def.name}\n\n${deliverable}`,
+      }),
       mkCall('send_message', { content: `@Nova ${deliverable}`, mentions: ['Nova'] }),
     ]);
   };
