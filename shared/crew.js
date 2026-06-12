@@ -1,6 +1,10 @@
 // Agentic Office · indie crew client (browser side).
 // The whiteboard opens a live kanban board; each card links to its Band mission
 // room with a chat panel; the ask bar is rerouted to the crew when it is running.
+// Band traffic also choreographs the office: agents sit down to work, their
+// messages stream across their monitors, and they speak their handoffs.
+
+import { missionScreens } from './mission.js';
 
 const COLUMNS = [
   ['inbox', '📥 Inbox'],
@@ -293,13 +297,39 @@ export async function initCrew(sim, ui) {
     renderBoard();
   });
 
+  // choreography: which office agents are on stage per mission room
+  const onStage = new Map(); // roomId -> Set(officeAgentId)
+  const WRAP = 34;
+  const screenWrite = (officeId, text) => {
+    const clean = text.replace(/@\[\[[^\]]*\]\]\s*/g, '').replace(/[#*`>]/g, '');
+    const lines = [];
+    for (const para of clean.split('\n')) {
+      let t = para.trimEnd();
+      while (t.length > WRAP) {
+        let cut = t.lastIndexOf(' ', WRAP);
+        if (cut < WRAP * 0.5) cut = WRAP;
+        lines.push(t.slice(0, cut));
+        t = t.slice(cut).trimStart();
+      }
+      lines.push(t);
+    }
+    missionScreens.set(officeId, { lines: lines.slice(-9), buf: '' });
+  };
+
   es.addEventListener('crew:traffic', (e) => {
     const t = JSON.parse(e.data);
     if (openRoom === t.roomId && !overlay.hidden) appendChatLine(t);
     if (t.kind !== 'message') return;
     const officeId = officeIdByName.get(t.senderName);
     if (t.direction === 'out' && officeId !== undefined && officeId >= 0) {
+      const stage = onStage.get(t.roomId) ?? new Set();
+      if (!stage.has(officeId)) {
+        stage.add(officeId);
+        onStage.set(t.roomId, stage);
+        sim.startMission(officeId); // walk to the desk, monitor on
+      }
       sim.missionSay(officeId, trunc(t.content.replace(/^@\S+\s*/, ''), 38));
+      screenWrite(officeId, t.content);
     }
     ui.log(`💬 ${t.senderName}: ${trunc(t.content, 64)}`);
   });
@@ -312,6 +342,13 @@ export async function initCrew(sim, ui) {
       showReport(`✅ Crew mission report`, m.report ?? '(no report)');
     }
     if (m.status === 'error') ui.log(`❌ Crew mission failed: ${trunc(m.error ?? '', 56)}`);
+    if (m.status === 'done' || m.status === 'error') {
+      for (const officeId of onStage.get(m.roomId) ?? []) {
+        sim.endMission(officeId, m.status === 'done');
+        setTimeout(() => missionScreens.delete(officeId), 8000);
+      }
+      onStage.delete(m.roomId);
+    }
   });
 
   // ------------------------------------------------------------- report card
