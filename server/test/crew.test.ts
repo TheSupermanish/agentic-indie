@@ -18,8 +18,10 @@ test('a mission runs end to end through Band coordination', async () => {
   const runtime = new CrewRuntime({ hub, chatFor: mockChatFor, log: () => {} });
   const missions: Mission[] = [];
   const traffic: TrafficEntry[] = [];
+  const columnsSeen: string[] = [];
   runtime.onMission((m) => missions.push({ ...m }));
   runtime.onTraffic((t) => traffic.push(t));
+  runtime.kanban.onChange((cards) => columnsSeen.push(...cards.map((c) => c.column)));
   await runtime.start();
 
   const mission = await runtime.startMission('Write a launch tweet for the 3D office sim');
@@ -46,9 +48,9 @@ test('a mission runs end to end through Band coordination', async () => {
   assert.match(story, /RESULT:/);
   assert.match(story, /please review/);
   assert.match(story, /VERDICT: APPROVED/);
-  assert.match(story, /Frontdesk mission complete/);
-  const order = ['New mission', 'RESULT:', 'VERDICT: APPROVED', 'mission complete'].map((s) =>
-    story.indexOf(s),
+  assert.match(story, /FINAL REPORT: mission complete/);
+  const order = ['New mission', 'RESULT:', 'VERDICT: APPROVED', 'FINAL REPORT: mission complete'].map(
+    (s) => story.indexOf(s),
   );
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'story beats must happen in order');
 
@@ -59,6 +61,19 @@ test('a mission runs end to end through Band coordination', async () => {
   // traffic stream has no duplicates: every message appears exactly once
   const outMessages = traffic.filter((t) => t.direction === 'out' && t.kind === 'message');
   assert.equal(outMessages.length, messages.length, 'each Band message taps out exactly once');
+
+  // the kanban card walked the board: inbox -> in_progress -> review -> done
+  const cards = runtime.kanban.list();
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].column, 'done');
+  assert.deepEqual(
+    columnsSeen.filter((c, i) => columnsSeen.indexOf(c) === i),
+    ['inbox', 'in_progress', 'review', 'done'],
+  );
+
+  // the room log feeds the per-task chat panel
+  const log = runtime.roomLog(mission.roomId);
+  assert.ok(log.some((t) => /FINAL REPORT/.test(t.content)));
 
   await runtime.stop();
 });

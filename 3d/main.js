@@ -8,6 +8,7 @@ import { createSim, LAYOUT, activityLabel, wbVisible, WB_OPS } from '../shared/s
 import { initUI, param } from '../shared/ui.js';
 import { createVoice } from '../shared/voice.js';
 import { initMissions, missionScreens } from '../shared/mission.js';
+import { initCrew } from '../shared/crew.js';
 
 const sim = createSim(+(param('seed', 20260611)));
 const voice = createVoice();
@@ -24,6 +25,7 @@ const ui = initUI({
 if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
 initMissions(sim, ui);
+const crew = await initCrew(sim, ui);
 
 // ---------------------------------------------------------------- renderer / scene
 
@@ -221,6 +223,8 @@ let wbCtx, wbTex;
     mk.position.set(-0.2 + i * 0.35, -0.745, 0.1);
     g.add(mk);
   });
+  g.userData.kanban = true; // click opens the live kanban board
+  clickables.push(g);
   scene.add(g);
 }
 
@@ -1153,7 +1157,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hits = ray.intersectObjects(clickables, true);
   if (hits.length) {
     let o = hits[0].object;
-    while (o && o.userData.agentId === undefined) o = o.parent;
+    while (o && o.userData.agentId === undefined && !o.userData.kanban) o = o.parent;
+    if (o?.userData.kanban) { crew?.openKanban(); return; }
     if (o) { setFollow(o.userData.agentId); return; }
   }
   setFollow(-1);

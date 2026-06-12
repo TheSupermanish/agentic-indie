@@ -5,3 +5,4 @@ server/workspace/*
 !server/workspace/.gemini/
 server/workspace/.gemini/*
 !server/workspace/.gemini/settings.json
+server/data/

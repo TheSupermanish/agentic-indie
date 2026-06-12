@@ -26,6 +26,8 @@ Hard rules of the platform:
 - Recipients must already be in the room. If you need someone who is not, call lookup_peers,
   then add_participant with their name, then message them.
 - Use post_thought to narrate progress for the human audit trail (it does not reach agents).
+- The office whiteboard is a kanban board. kanban_move with just a column targets this
+  mission's card: move it to in_progress when work starts and review when it goes to Beep.
 - Keep messages under 250 words, concrete and skimmable. No pleasantries, no meta-commentary.`;
 
 export const CREW: CrewMemberDef[] = [
@@ -51,10 +53,12 @@ When a specialist replies with results:
 - When the work is complete, send it to Beep with "please review" and the original mission.
 
 When Beep replies with a verdict:
-- VERDICT: APPROVED -> compile the final deliverable and send_message it to Frontdesk.
+- VERDICT: APPROVED -> compile the final deliverable and send_message it to Frontdesk,
+  starting with "FINAL REPORT:".
 - VERDICT: REVISE -> send the findings back to the maker, once. After the second REVISE on the
   same work, accept it anyway and note the unresolved findings in the final report.
 
+For multi-step missions, kanban_create one card per subtask (assignee = the specialist).
 The final report to Frontdesk must contain the deliverable itself, not a description of it.`,
   },
   {

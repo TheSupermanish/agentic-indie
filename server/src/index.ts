@@ -6,7 +6,7 @@
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { CONFIG, REPO_ROOT } from './config.ts';
+import { CONFIG, REPO_ROOT, SERVER_DATA_DIR } from './config.ts';
 import { connectMongo, memoryCount, mongoReady, recentMemories, recentTasks, recordTask } from './memory.ts';
 import { buildMissionPrompt } from './prompt.ts';
 import { GeminiRunner } from './gemini-runner.ts';
@@ -36,9 +36,10 @@ setInterval(() => {
 // office down, so the crew is optional at runtime.
 let crew: CrewRuntime | null = null;
 try {
-  crew = new CrewRuntime();
+  crew = new CrewRuntime({ kanbanFile: join(SERVER_DATA_DIR, 'kanban.json') });
   crew.onTraffic((t) => broadcast('crew:traffic', t));
   crew.onMission((m) => broadcast('crew:mission', m));
+  crew.kanban.onChange((cards) => broadcast('kanban:update', { cards }));
   await crew.start();
 } catch (err) {
   crew = null;
@@ -244,6 +245,27 @@ const server = createServer(async (req, res) => {
         roster: crew.roster(),
         missions: crew.missions().slice(0, 20),
       });
+    }
+
+    if (path === '/api/kanban' && req.method === 'GET') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      return sendJson(res, 200, { cards: crew.kanban.list() });
+    }
+
+    const roomMatch = path.match(/^\/api\/crew\/room\/([^/]+)\/(log|message)$/);
+    if (roomMatch && crew) {
+      const roomId = decodeURIComponent(roomMatch[1]);
+      if (roomMatch[2] === 'log' && req.method === 'GET') {
+        return sendJson(res, 200, { entries: crew.roomLog(roomId) });
+      }
+      if (roomMatch[2] === 'message' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}') as { text?: string };
+        const text = (body.text ?? '').trim();
+        if (!text) return sendJson(res, 400, { error: 'text required' });
+        if (text.length > 2000) return sendJson(res, 400, { error: 'message too long' });
+        const ok = await crew.sendHumanMessage(roomId, text);
+        return sendJson(res, ok ? 202 : 404, ok ? { ok: true } : { error: 'room has no Nova to address' });
+      }
     }
 
     if (path.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });

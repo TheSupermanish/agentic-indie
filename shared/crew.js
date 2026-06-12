@@ -1,0 +1,217 @@
+// Agentic Office · indie crew client (browser side).
+// The whiteboard opens a live kanban board; each card links to its Band mission
+// room with a chat panel; the ask bar is rerouted to the crew when it is running.
+
+const COLUMNS = [
+  ['inbox', '📥 Inbox'],
+  ['planned', '🗓 Planned'],
+  ['in_progress', '🔨 In progress'],
+  ['review', '🔍 Review'],
+  ['done', '✅ Done'],
+];
+
+const esc = (s) =>
+  String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const trunc = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+
+export async function initCrew(sim, ui) {
+  let state;
+  try {
+    const res = await fetch('/api/crew/state');
+    if (!res.ok) return null;
+    state = await res.json();
+  } catch {
+    return null;
+  }
+  const officeIdByName = new Map(state.roster.map((m) => [m.name, m.officeAgentId]));
+
+  // ------------------------------------------------------------- overlay DOM
+  const overlay = document.createElement('div');
+  overlay.className = 'kanban-overlay';
+  overlay.hidden = true;
+  overlay.innerHTML = `
+    <div class="kanban card">
+      <div class="kanban-head">
+        <b>📋 Office Whiteboard · missions</b>
+        <span class="badge">band: ${esc(state.bandMode)} · llm: ${esc(state.llmMode)}</span>
+        <form id="kb-newmission"><input type="text" placeholder="Give the crew a mission…" maxlength="500" autocomplete="off" /><button type="submit">Start</button></form>
+        <button id="kb-close" type="button" title="close">✕</button>
+      </div>
+      <div class="kanban-cols" id="kb-cols"></div>
+      <div class="kanban-chat" id="kb-chat" hidden>
+        <div class="kanban-chat-head"><b id="kb-chat-title">Mission chat</b><button id="kb-chat-close" type="button">✕</button></div>
+        <div class="kanban-chat-log" id="kb-chat-log"></div>
+        <form id="kb-chat-form"><input type="text" placeholder="Message the crew (relayed via Frontdesk)…" maxlength="500" autocomplete="off" /><button type="submit">Send</button></form>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const $ = (id) => overlay.querySelector(id);
+
+  let cards = [];
+  let openRoom = null;
+
+  const renderBoard = () => {
+    $('#kb-cols').innerHTML = COLUMNS.map(([key, label]) => {
+      const items = cards.filter((c) => c.column === key);
+      return `
+        <div class="kanban-col">
+          <div class="kanban-col-head">${label} <span class="kanban-count">${items.length}</span></div>
+          ${items
+            .map(
+              (c) => `
+            <div class="kanban-card ${c.roomId ? 'has-room' : ''}" data-room="${esc(c.roomId ?? '')}" data-title="${esc(c.title)}">
+              <div class="kanban-card-title">${esc(c.title)}</div>
+              <div class="kanban-card-meta">${c.assignee ? `<span class="chip">👤 ${esc(c.assignee)}</span>` : ''}${c.note ? `<span class="kanban-note">${esc(trunc(c.note, 60))}</span>` : ''}</div>
+            </div>`,
+            )
+            .join('')}
+        </div>`;
+    }).join('');
+  };
+
+  const appendChatLine = (entry) => {
+    const log = $('#kb-chat-log');
+    const div = document.createElement('div');
+    div.className = `chat-line ${entry.kind === 'event' ? 'chat-event' : ''}`;
+    div.innerHTML =
+      entry.kind === 'event'
+        ? `<i>${esc(entry.senderName)} · ${esc(entry.messageType)}: ${esc(trunc(entry.content, 160))}</i>`
+        : `<b>${esc(entry.senderName)}</b> ${esc(entry.content)}`;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const openChat = async (roomId, title) => {
+    openRoom = roomId;
+    $('#kb-chat').hidden = false;
+    $('#kb-chat-title').textContent = trunc(title, 60);
+    $('#kb-chat-log').innerHTML = '';
+    try {
+      const res = await fetch(`/api/crew/room/${encodeURIComponent(roomId)}/log`);
+      const data = await res.json();
+      for (const entry of data.entries ?? []) {
+        if (entry.direction === 'out' || entry.senderType === 'User') appendChatLine(entry);
+      }
+    } catch {
+      appendChatLine({ kind: 'event', senderName: 'office', messageType: 'error', content: 'could not load the room log' });
+    }
+  };
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.hidden = true;
+    const card = e.target.closest('.kanban-card');
+    if (card?.dataset.room) openChat(card.dataset.room, card.dataset.title);
+  });
+  $('#kb-close').addEventListener('click', () => { overlay.hidden = true; });
+  $('#kb-chat-close').addEventListener('click', () => { $('#kb-chat').hidden = true; openRoom = null; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') overlay.hidden = true; });
+
+  const startMission = async (text) => {
+    const res = await fetch('/api/crew/mission', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (res.ok) ui.log(`📋 Mission for the crew: ${trunc(text, 60)}`);
+    else ui.log(`⚠️ Mission rejected (HTTP ${res.status})`);
+  };
+
+  $('#kb-newmission').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = e.target.querySelector('input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    startMission(text);
+  });
+
+  $('#kb-chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!openRoom) return;
+    const input = e.target.querySelector('input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    await fetch(`/api/crew/room/${encodeURIComponent(openRoom)}/message`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+  });
+
+  // the ask bar now talks to the crew (capture beats mission.js's own handler)
+  document.addEventListener(
+    'submit',
+    (e) => {
+      if (!e.target.classList?.contains('askbar')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const input = e.target.querySelector('input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      startMission(text);
+    },
+    true,
+  );
+
+  // ------------------------------------------------------------- live events
+  const es = new EventSource('/api/events');
+
+  es.addEventListener('kanban:update', (e) => {
+    cards = JSON.parse(e.data).cards ?? [];
+    renderBoard();
+  });
+
+  es.addEventListener('crew:traffic', (e) => {
+    const t = JSON.parse(e.data);
+    if (openRoom === t.roomId && !overlay.hidden) appendChatLine(t);
+    if (t.kind !== 'message') return;
+    const officeId = officeIdByName.get(t.senderName);
+    if (t.direction === 'out' && officeId !== undefined && officeId >= 0) {
+      sim.missionSay(officeId, trunc(t.content.replace(/^@\S+\s*/, ''), 38));
+    }
+    ui.log(`💬 ${t.senderName}: ${trunc(t.content, 64)}`);
+  });
+
+  es.addEventListener('crew:mission', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.status === 'running') ui.log(`🚀 Crew mission started: ${trunc(m.text, 56)}`);
+    if (m.status === 'done') {
+      ui.log(`✅ Crew mission complete: ${trunc(m.text, 56)}`);
+      showReport(`✅ Crew mission report`, m.report ?? '(no report)');
+    }
+    if (m.status === 'error') ui.log(`❌ Crew mission failed: ${trunc(m.error ?? '', 56)}`);
+  });
+
+  // ------------------------------------------------------------- report card
+  const report = document.createElement('div');
+  report.className = 'result-card card';
+  report.hidden = true;
+  report.innerHTML = `
+    <div class="result-head"><b id="crew-report-title">Crew report</b><button id="crew-report-close" type="button">✕</button></div>
+    <pre id="crew-report-body"></pre>`;
+  document.body.appendChild(report);
+  report.querySelector('#crew-report-close').addEventListener('click', () => { report.hidden = true; });
+  const showReport = (title, body) => {
+    report.querySelector('#crew-report-title').textContent = title;
+    report.querySelector('#crew-report-body').textContent = body;
+    report.hidden = false;
+  };
+
+  // initial board
+  try {
+    const res = await fetch('/api/kanban');
+    cards = (await res.json()).cards ?? [];
+  } catch {
+    cards = [];
+  }
+  renderBoard();
+
+  return {
+    openKanban() {
+      overlay.hidden = false;
+      renderBoard();
+    },
+  };
+}

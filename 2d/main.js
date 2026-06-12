@@ -5,6 +5,7 @@ import { createSim, LAYOUT, ROOM, NAV, activityLabel, wbVisible, WB_OPS } from '
 import { initUI, param } from '../shared/ui.js';
 import { createVoice } from '../shared/voice.js';
 import { initMissions } from '../shared/mission.js';
+import { initCrew } from '../shared/crew.js';
 
 const S = 26;            // pixels per meter
 const PAD = 14;          // dark margin around the floor
@@ -45,6 +46,29 @@ if (!voice.supported) ui.hideSound();
 if (sim.problems.length) ui.showFatal(sim.problems.join(' · '));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') setWatch(-1); });
 initMissions(sim, ui);
+const crew = await initCrew(sim, ui);
+
+// clicking the whiteboard on the wall opens the live kanban board
+canvas.addEventListener('click', (e) => {
+  if (!crew) return;
+  const k = canvas.clientWidth / LO_W;
+  const x = e.offsetX / k;
+  const y = e.offsetY / k;
+  const b = LAYOUT.whiteboard;
+  const w = b.w * S;
+  const x0 = wx(b.x) - w / 2;
+  if (x >= x0 - 4 && x <= x0 + w + 4 && y >= 4 && y <= 46) crew.openKanban();
+});
+canvas.addEventListener('mousemove', (e) => {
+  if (!crew) return;
+  const k = canvas.clientWidth / LO_W;
+  const x = e.offsetX / k;
+  const y = e.offsetY / k;
+  const b = LAYOUT.whiteboard;
+  const w = b.w * S;
+  const x0 = wx(b.x) - w / 2;
+  canvas.style.cursor = x >= x0 - 4 && x <= x0 + w + 4 && y >= 4 && y <= 46 ? 'pointer' : 'default';
+});
 
 const ff = Math.min(+(param('ff', 0)), 900);
 for (let r = 0; r < ff; r += 30) sim.advance(Math.min(30, ff - r));

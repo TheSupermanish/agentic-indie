@@ -44,10 +44,12 @@ const senderFrom = (text: string): string =>
 
 function novaChat(req: ChatRequest): ChatResult {
   const text = lastUserText(req);
+  // branch on the new message only; the history block above it would also match
+  const incoming = text.slice(Math.max(0, text.lastIndexOf('New message from')));
   const turn = assistantTurns(req);
   if (turn >= 2) return result([]);
 
-  if (/New mission from the office/.test(text)) {
+  if (/New mission from the office/.test(incoming)) {
     const mission = missionFrom(text);
     if (turn === 0) {
       return result([
@@ -60,22 +62,23 @@ function novaChat(req: ChatRequest): ChatResult {
     return result([
       mkCall('add_participant', { name: 'Mochi' }),
       mkCall('add_participant', { name: 'Beep' }),
+      mkCall('kanban_move', { column: 'in_progress', note: 'handed to Mochi' }),
       mkCall('send_message', {
         content: `@Mochi please research and draft a first version for this mission: "${mission}". Send me the result when done.`,
         mentions: ['Mochi'],
       }),
     ]);
   }
-  if (/VERDICT: APPROVED/.test(text)) {
+  if (/VERDICT: APPROVED/.test(incoming)) {
     const delivered = text.match(/RESULT:[\s\S]*?(?=\nNew message from|\n\n|$)/)?.[0] ?? 'see thread above';
     return result([
       mkCall('send_message', {
-        content: `@Frontdesk mission complete. Reviewed and approved by Beep (risk=low).\n\nFinal deliverable:\n${delivered}`,
+        content: `@Frontdesk FINAL REPORT: mission complete. Reviewed and approved by Beep (risk=low).\n\nFinal deliverable:\n${delivered}`,
         mentions: ['Frontdesk'],
       }),
     ]);
   }
-  if (/VERDICT: REVISE/.test(text)) {
+  if (/VERDICT: REVISE/.test(incoming)) {
     return result([
       mkCall('send_message', {
         content: `@Mochi Beep requested changes, please revise:\n${text.slice(0, 400)}`,
@@ -83,10 +86,11 @@ function novaChat(req: ChatRequest): ChatResult {
       }),
     ]);
   }
-  if (/RESULT:/.test(text)) {
+  if (/RESULT:/.test(incoming)) {
     return result([
+      mkCall('kanban_move', { column: 'review', note: 'with Beep for review' }),
       mkCall('send_message', {
-        content: `@Beep please review this work against the original mission. Reply with a VERDICT line.\n\n${text.match(/RESULT:[\s\S]*$/)?.[0] ?? text.slice(-400)}`,
+        content: `@Beep please review this work against the original mission. Reply with a VERDICT line.\n\n${incoming.match(/RESULT:[\s\S]*$/)?.[0] ?? incoming.slice(-400)}`,
         mentions: ['Beep'],
       }),
     ]);

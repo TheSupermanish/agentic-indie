@@ -4,19 +4,25 @@
 import { CONFIG } from '../config.ts';
 import { createBandConnection, type MockBandHub } from '../band/index.ts';
 import type { TrafficEntry } from '../band/types.ts';
+import { KanbanStore } from '../kanban.ts';
 import { sharedLlm } from '../llm.ts';
 import { CrewAgent, type ChatFn } from './agent.ts';
 import { Frontdesk, type Mission } from './frontdesk.ts';
+import { kanbanTools } from './kanban-tools.ts';
 import { mockChatFor } from './mock-llm.ts';
 import { CREW, FRONTDESK_DESCRIPTION, FRONTDESK_NAME, type CrewMemberDef } from './roles.ts';
 
 export type { Mission } from './frontdesk.ts';
+
+const ROOM_LOG_CAP = 300;
 
 export interface CrewRuntimeOptions {
   /** tests: isolated mock hub instead of the shared one */
   hub?: MockBandHub;
   /** tests / overrides: ChatFn factory per crew member */
   chatFor?: (def: CrewMemberDef) => ChatFn;
+  /** kanban persistence path; default null = memory only (the server passes a real path) */
+  kanbanFile?: string | null;
   missionTimeoutMs?: number;
   log?: (line: string) => void;
 }
@@ -25,14 +31,18 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export class CrewRuntime {
   readonly agents: CrewAgent[] = [];
+  readonly kanban: KanbanStore;
   private frontdesk: Frontdesk;
   private trafficListeners: Array<(t: TrafficEntry) => void> = [];
   private missionListeners: Array<(m: Mission) => void> = [];
   private seenHumanMessages = new Set<string>();
+  private roomLogs = new Map<string, TrafficEntry[]>();
   private log: (line: string) => void;
 
   constructor(opts: CrewRuntimeOptions = {}) {
     this.log = opts.log ?? ((line) => console.log(line));
+    this.kanban = new KanbanStore(opts.kanbanFile ?? null);
+    const tools = kanbanTools(this.kanban);
     const chatFor =
       opts.chatFor ??
       (CONFIG.llmMode === 'live'
@@ -46,7 +56,9 @@ export class CrewRuntime {
         log: this.log,
       });
       this.watchTraffic(connection.onTraffic.bind(connection));
-      this.agents.push(new CrewAgent({ def, connection, chat: chatFor(def), log: this.log }));
+      this.agents.push(
+        new CrewAgent({ def, connection, chat: chatFor(def), extraTools: tools, log: this.log }),
+      );
     }
 
     const frontdeskConn = createBandConnection(FRONTDESK_NAME, {
@@ -57,6 +69,7 @@ export class CrewRuntime {
     this.watchTraffic(frontdeskConn.onTraffic.bind(frontdeskConn));
     this.frontdesk = new Frontdesk(frontdeskConn, {
       timeoutMs: opts.missionTimeoutMs ?? CONFIG.missionTimeoutMs,
+      kanban: this.kanban,
       onUpdate: (mission) => {
         for (const cb of this.missionListeners) cb(mission);
       },
@@ -82,6 +95,16 @@ export class CrewRuntime {
 
   missions(): Mission[] {
     return this.frontdesk.list();
+  }
+
+  /** Everything the office has observed in one room, for the per-task chat panel. */
+  roomLog(roomId: string): TrafficEntry[] {
+    return this.roomLogs.get(roomId) ?? [];
+  }
+
+  /** Human chat from the office UI, relayed into the room via Frontdesk. */
+  sendHumanMessage(roomId: string, text: string): Promise<boolean> {
+    return this.frontdesk.sendToRoom(roomId, text);
   }
 
   roster(): Array<{ name: string; role: string; officeAgentId: number; model: string }> {
@@ -114,6 +137,10 @@ export class CrewRuntime {
           if (oldest !== undefined) this.seenHumanMessages.delete(oldest);
         }
       }
+      const log = this.roomLogs.get(t.roomId) ?? [];
+      log.push(t);
+      if (log.length > ROOM_LOG_CAP) log.splice(0, log.length - ROOM_LOG_CAP);
+      this.roomLogs.set(t.roomId, log);
       for (const cb of this.trafficListeners) cb(t);
     });
   }

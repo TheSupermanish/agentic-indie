@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = join(here, '..', '..');
 export const WORKSPACE_DIR = join(here, '..', 'workspace');
+export const SERVER_DATA_DIR = join(here, '..', 'data');
 
 function loadDotEnv(): Record<string, string> {
   const out: Record<string, string> = {};

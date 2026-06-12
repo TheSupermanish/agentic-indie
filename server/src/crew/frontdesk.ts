@@ -3,6 +3,7 @@
 // waits for the final report addressed back to it. No LLM involved.
 
 import type { BandConnection } from '../band/types.ts';
+import type { KanbanStore } from '../kanban.ts';
 
 export type MissionStatus = 'running' | 'done' | 'error';
 
@@ -20,6 +21,7 @@ export interface Mission {
 export interface FrontdeskOptions {
   timeoutMs?: number;
   onUpdate?: (mission: Mission) => void;
+  kanban?: KanbanStore;
 }
 
 export class Frontdesk {
@@ -28,11 +30,13 @@ export class Frontdesk {
   private timers = new Map<string, NodeJS.Timeout>();
   private timeoutMs: number;
   private onUpdate: (mission: Mission) => void;
+  private kanban: KanbanStore | null;
 
   constructor(conn: BandConnection, opts: FrontdeskOptions = {}) {
     this.conn = conn;
     this.timeoutMs = opts.timeoutMs ?? 240_000;
     this.onUpdate = opts.onUpdate ?? (() => {});
+    this.kanban = opts.kanban ?? null;
   }
 
   get connection(): BandConnection {
@@ -43,12 +47,30 @@ export class Frontdesk {
     await this.conn.start(async (msg) => {
       const mission = this.missionsByRoom.get(msg.roomId);
       if (!mission || mission.status !== 'running') return;
+      // chatter can mention Frontdesk; only the marked report closes the mission
+      if (!/FINAL REPORT/i.test(msg.content)) return;
       mission.status = 'done';
       mission.report = msg.content;
       mission.finishedAt = new Date().toISOString();
       this.clearTimer(msg.roomId);
+      try {
+        this.kanban?.move({ roomId: msg.roomId }, 'done');
+      } catch {
+        // no card for this room, fine
+      }
       this.onUpdate(mission);
     });
+  }
+
+  /** Relay a human message from the office UI into the mission room, addressed to Nova. */
+  async sendToRoom(roomId: string, text: string): Promise<boolean> {
+    const participants = await this.conn.listParticipants(roomId);
+    const nova = participants.find((p) => (p.name ?? '').toLowerCase() === 'nova');
+    if (!nova) return false;
+    await this.conn.sendMessage(roomId, `@Nova message from the office: ${text}`, [
+      { id: nova.id, name: nova.name },
+    ]);
+    return true;
   }
 
   stop(): Promise<void> {
@@ -71,6 +93,7 @@ export class Frontdesk {
       createdAt: new Date().toISOString(),
     };
     this.missionsByRoom.set(room.id, mission);
+    this.kanban?.create({ title: text.slice(0, 80), column: 'inbox', roomId: room.id, missionId: mission.id });
     const timer = setTimeout(() => {
       if (mission.status !== 'running') return;
       mission.status = 'error';
@@ -84,7 +107,7 @@ export class Frontdesk {
 
     await this.conn.sendMessage(
       room.id,
-      `New mission from the office:\n"${text}"\n@Nova please coordinate the crew and send the final report back to Frontdesk in this room.`,
+      `New mission from the office:\n"${text}"\n@Nova please coordinate the crew and send the final report back to Frontdesk in this room, starting with "FINAL REPORT:".`,
       [{ id: nova.id, name: nova.name }],
     );
     this.onUpdate(mission);

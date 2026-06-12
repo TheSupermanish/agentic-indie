@@ -70,10 +70,17 @@ const TOOLS: ChatTool[] = [
 const HISTORY_LINES = 80;
 const LINE_CLIP = 600;
 
+/** A domain tool (kanban, knowledge base, files...) injected next to the Band tools. */
+export interface ExtraTool {
+  def: ChatTool;
+  exec(args: Record<string, unknown>, msg: IncomingMessage): Promise<{ text: string; ok: boolean }>;
+}
+
 export interface CrewAgentOptions {
   def: CrewMemberDef;
   connection: BandConnection;
   chat: ChatFn;
+  extraTools?: ExtraTool[];
   log?: (line: string) => void;
   maxIterations?: number;
 }
@@ -84,6 +91,8 @@ export class CrewAgent {
   private chat: ChatFn;
   private log: (line: string) => void;
   private maxIterations: number;
+  private tools: ChatTool[];
+  private extraByName: Map<string, ExtraTool>;
   /** what this agent has seen per room (its mentions + its own sends), rendered as lines */
   private history = new Map<string, string[]>();
 
@@ -93,6 +102,9 @@ export class CrewAgent {
     this.chat = opts.chat;
     this.log = opts.log ?? (() => {});
     this.maxIterations = opts.maxIterations ?? 6;
+    const extras = opts.extraTools ?? [];
+    this.tools = [...TOOLS, ...extras.map((e) => e.def)];
+    this.extraByName = new Map(extras.map((e) => [e.def.function.name, e]));
   }
 
   async start(): Promise<void> {
@@ -131,7 +143,7 @@ export class CrewAgent {
       const result = await this.chat({
         model: this.def.model,
         messages,
-        tools: TOOLS,
+        tools: this.tools,
         toolChoice: 'auto',
         temperature: 0.4,
         maxTokens: 1600,
@@ -226,8 +238,11 @@ export class CrewAgent {
           await ctx.postEvent({ content: String(args.content ?? ''), messageType: 'thought' });
           return { text: 'noted', ok: true };
         }
-        default:
+        default: {
+          const extra = this.extraByName.get(call.function.name);
+          if (extra) return await extra.exec(args, msg);
           return { text: `error: unknown tool ${call.function.name}`, ok: false };
+        }
       }
     } catch (err) {
       return { text: `error: ${err instanceof Error ? err.message : String(err)}`, ok: false };
