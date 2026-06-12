@@ -151,6 +151,10 @@ export class LiveBandConnection implements BandConnection {
     await this.rest.activity(roomId, working);
   }
 
+  async storeMemory(content: string, metadata?: Record<string, unknown>): Promise<void> {
+    await this.rest.createMemory(content, metadata);
+  }
+
   // --- internals ---
 
   private onSocketEvent(topic: string, event: string, payload: unknown): void {

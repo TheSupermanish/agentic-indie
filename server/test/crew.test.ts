@@ -75,6 +75,14 @@ test('a mission runs end to end through Band coordination', async () => {
   const log = runtime.roomLog(mission.roomId);
   assert.ok(log.some((t) => /FINAL REPORT/.test(t.content)));
 
+  // mission knowledge landed on the bookshelf and was mirrored to Band org memory
+  assert.ok(runtime.knowledge.count() >= 1, 'Nova saves the mission outcome');
+  const shelf = await runtime.knowledge.search('mission outcome launch tweet');
+  assert.ok(shelf.length >= 1);
+  assert.equal(shelf[0].entry.agent, 'Nova');
+  assert.ok(hub.memories.length >= 1, 'kb_save mirrors into Band org-scoped memories');
+  assert.match(hub.memories[0].content, /Mission outcome/);
+
   await runtime.stop();
 });
 

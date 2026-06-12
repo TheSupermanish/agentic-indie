@@ -179,4 +179,22 @@ export class BandRest {
     const res = await this.json<{ data: RawMessage[] }>('GET', `/agent/chats/${roomId}/context`);
     return res.data.map((raw) => parseRawMessage(raw, roomId));
   }
+
+  /**
+   * Org-scoped memory (no subject_id). The docs show the concept but not the exact
+   * payload wrapper, so try the wrapped shape first and fall back to the flat one.
+   * Note: the memories API may be unavailable on free tier (402/403/404).
+   */
+  async createMemory(content: string, metadata?: Record<string, unknown>): Promise<void> {
+    const body = { content: content.slice(0, 1000), metadata: metadata ?? {} };
+    try {
+      await this.request('POST', '/agent/memories', { memory: body });
+    } catch (err) {
+      if (err instanceof BandRestError && err.status >= 400 && err.status < 500) {
+        await this.request('POST', '/agent/memories', body);
+        return;
+      }
+      throw err;
+    }
+  }
 }

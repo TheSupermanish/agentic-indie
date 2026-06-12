@@ -72,6 +72,11 @@ function novaChat(req: ChatRequest): ChatResult {
   if (/VERDICT: APPROVED/.test(incoming)) {
     const delivered = text.match(/RESULT:[\s\S]*?(?=\nNew message from|\n\n|$)/)?.[0] ?? 'see thread above';
     return result([
+      mkCall('kb_save', {
+        title: `Mission outcome: ${missionFrom(text).slice(0, 60)}`,
+        content: `Approved by Beep (risk=low). ${delivered.slice(0, 300)}`,
+        tags: ['mission', 'outcome'],
+      }),
       mkCall('send_message', {
         content: `@Frontdesk FINAL REPORT: mission complete. Reviewed and approved by Beep (risk=low).\n\nFinal deliverable:\n${delivered}`,
         mentions: ['Frontdesk'],
@@ -117,8 +122,12 @@ const WORKER_DELIVERABLES: Record<string, string> = {
 
 function workerChat(def: CrewMemberDef): ChatFn {
   return async (req) => {
-    if (assistantTurns(req) >= 1) return result([]);
+    const turn = assistantTurns(req);
+    if (turn >= 2) return result([]);
     const text = lastUserText(req);
+    if (turn === 0) {
+      return result([mkCall('kb_recall', { query: missionFrom(text).slice(0, 80) })]);
+    }
     const deliverable = WORKER_DELIVERABLES[def.name] ?? 'RESULT: done.';
     return result([
       mkCall('post_thought', { content: `${def.name} is working on: ${missionFrom(text).slice(0, 80)}` }),

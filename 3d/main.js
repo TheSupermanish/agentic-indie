@@ -530,6 +530,8 @@ LAYOUT.desks.forEach(buildDesk);
   leaf.position.set(0, H + 0.24, 0.55);
   g.add(leaf);
   addShadows(g);
+  g.userData.shelf = true; // click opens the knowledge base
+  clickables.push(g);
   scene.add(g);
 }
 
@@ -1157,8 +1159,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hits = ray.intersectObjects(clickables, true);
   if (hits.length) {
     let o = hits[0].object;
-    while (o && o.userData.agentId === undefined && !o.userData.kanban) o = o.parent;
+    while (o && o.userData.agentId === undefined && !o.userData.kanban && !o.userData.shelf) o = o.parent;
     if (o?.userData.kanban) { crew?.openKanban(); return; }
+    if (o?.userData.shelf) { crew?.openShelf(); return; }
     if (o) { setFollow(o.userData.agentId); return; }
   }
   setFollow(-1);

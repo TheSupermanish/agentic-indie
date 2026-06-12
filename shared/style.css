@@ -251,6 +251,19 @@ body.compact .roster, body.compact .log, body.compact header.top nav { display: 
 }
 body.compact .kanban-overlay { display: none; }
 
+/* bookshelf (knowledge base) */
+.kanban.shelf { width: min(760px, 92vw); }
+.shelf-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.shelf-item {
+  background: #fff; border: 1px solid var(--line); border-radius: 11px;
+  padding: 9px 11px; box-shadow: 0 2px 8px rgba(74, 66, 87, 0.07);
+}
+.shelf-item-head { display: flex; align-items: center; gap: 7px; font-size: 12.5px; flex-wrap: wrap; }
+.shelf-item-head .chip { font-size: 10.5px; padding: 1px 6px; }
+.shelf-date { color: var(--ink-soft); font-size: 10.5px; margin-left: auto; }
+.shelf-item-body { font-size: 12px; line-height: 1.5; color: var(--ink); margin-top: 5px; white-space: pre-wrap; }
+.shelf-empty { color: var(--ink-soft); font-size: 12.5px; text-align: center; padding: 40px 0; }
+
 /* 2D page: the canvas sits in a framed card, centered */
 .stage-2d {
   position: fixed; inset: 0;

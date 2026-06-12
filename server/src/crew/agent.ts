@@ -70,10 +70,20 @@ const TOOLS: ChatTool[] = [
 const HISTORY_LINES = 80;
 const LINE_CLIP = 600;
 
+/** Identity and connection of the agent executing a tool call. */
+export interface ToolHelper {
+  agentName: string;
+  connection: BandConnection;
+}
+
 /** A domain tool (kanban, knowledge base, files...) injected next to the Band tools. */
 export interface ExtraTool {
   def: ChatTool;
-  exec(args: Record<string, unknown>, msg: IncomingMessage): Promise<{ text: string; ok: boolean }>;
+  exec(
+    args: Record<string, unknown>,
+    msg: IncomingMessage,
+    helper: ToolHelper,
+  ): Promise<{ text: string; ok: boolean }>;
 }
 
 export interface CrewAgentOptions {
@@ -240,7 +250,9 @@ export class CrewAgent {
         }
         default: {
           const extra = this.extraByName.get(call.function.name);
-          if (extra) return await extra.exec(args, msg);
+          if (extra) {
+            return await extra.exec(args, msg, { agentName: this.def.name, connection: this.connection });
+          }
           return { text: `error: unknown tool ${call.function.name}`, ok: false };
         }
       }

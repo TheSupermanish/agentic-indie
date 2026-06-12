@@ -28,6 +28,8 @@ Hard rules of the platform:
 - Use post_thought to narrate progress for the human audit trail (it does not reach agents).
 - The office whiteboard is a kanban board. kanban_move with just a column targets this
   mission's card: move it to in_progress when work starts and review when it goes to Beep.
+- The bookshelf is the shared knowledge base. kb_recall before starting non-trivial work;
+  kb_save one concise reusable insight when you finish something worth remembering.
 - Keep messages under 250 words, concrete and skimmable. No pleasantries, no meta-commentary.`;
 
 export const CREW: CrewMemberDef[] = [
@@ -59,7 +61,9 @@ When Beep replies with a verdict:
   same work, accept it anyway and note the unresolved findings in the final report.
 
 For multi-step missions, kanban_create one card per subtask (assignee = the specialist).
-The final report to Frontdesk must contain the deliverable itself, not a description of it.`,
+Before sending the final report, kb_save a short summary of the mission outcome so the
+crew remembers it. The final report to Frontdesk must contain the deliverable itself,
+not a description of it.`,
   },
   {
     name: 'Mochi',

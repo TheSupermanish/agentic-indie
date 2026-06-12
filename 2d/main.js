@@ -48,26 +48,30 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') setWatch(-1); });
 initMissions(sim, ui);
 const crew = await initCrew(sim, ui);
 
-// clicking the whiteboard on the wall opens the live kanban board
-canvas.addEventListener('click', (e) => {
-  if (!crew) return;
+// clickable furniture: whiteboard opens the kanban board, bookshelf the knowledge base
+function hitFurniture(e) {
   const k = canvas.clientWidth / LO_W;
   const x = e.offsetX / k;
   const y = e.offsetY / k;
   const b = LAYOUT.whiteboard;
-  const w = b.w * S;
-  const x0 = wx(b.x) - w / 2;
-  if (x >= x0 - 4 && x <= x0 + w + 4 && y >= 4 && y <= 46) crew.openKanban();
+  const bw = b.w * S;
+  const bx0 = wx(b.x) - bw / 2;
+  if (x >= bx0 - 4 && x <= bx0 + bw + 4 && y >= 4 && y <= 46) return 'kanban';
+  const s = LAYOUT.shelf;
+  const sx0 = wx(s.x - s.w / 2);
+  const sy0 = wy(s.z - s.d / 2);
+  if (x >= sx0 - 4 && x <= sx0 + s.w * S + 4 && y >= sy0 - 4 && y <= sy0 + s.d * S + 4) return 'shelf';
+  return null;
+}
+canvas.addEventListener('click', (e) => {
+  if (!crew) return;
+  const hit = hitFurniture(e);
+  if (hit === 'kanban') crew.openKanban();
+  if (hit === 'shelf') crew.openShelf();
 });
 canvas.addEventListener('mousemove', (e) => {
   if (!crew) return;
-  const k = canvas.clientWidth / LO_W;
-  const x = e.offsetX / k;
-  const y = e.offsetY / k;
-  const b = LAYOUT.whiteboard;
-  const w = b.w * S;
-  const x0 = wx(b.x) - w / 2;
-  canvas.style.cursor = x >= x0 - 4 && x <= x0 + w + 4 && y >= 4 && y <= 46 ? 'pointer' : 'default';
+  canvas.style.cursor = hitFurniture(e) ? 'pointer' : 'default';
 });
 
 const ff = Math.min(+(param('ff', 0)), 900);

@@ -155,8 +155,70 @@ export async function initCrew(sim, ui) {
     true,
   );
 
+  // ------------------------------------------------------------- bookshelf (knowledge base)
+  const shelf = document.createElement('div');
+  shelf.className = 'kanban-overlay';
+  shelf.hidden = true;
+  shelf.innerHTML = `
+    <div class="kanban card shelf">
+      <div class="kanban-head">
+        <b>📚 Bookshelf · team knowledge</b>
+        <span class="badge" id="shelf-count"></span>
+        <form id="shelf-search"><input type="text" placeholder="Search the shelf (semantic when live)…" maxlength="200" autocomplete="off" /><button type="submit">Search</button></form>
+        <button id="shelf-close" type="button" title="close">✕</button>
+      </div>
+      <div class="shelf-list" id="shelf-list"></div>
+    </div>`;
+  document.body.appendChild(shelf);
+  const $$ = (id) => shelf.querySelector(id);
+
+  const renderShelf = (entries) => {
+    $$('#shelf-count').textContent = `${entries.length} shown`;
+    $$('#shelf-list').innerHTML = entries.length
+      ? entries
+          .map(
+            (m) => `
+        <div class="shelf-item">
+          <div class="shelf-item-head">
+            <b>${esc(m.title)}</b>
+            <span class="chip">👤 ${esc(m.agent)}</span>
+            ${typeof m.score === 'number' ? `<span class="chip">≈ ${m.score.toFixed(2)}</span>` : ''}
+            <span class="shelf-date">${esc((m.createdAt ?? '').slice(0, 10))}</span>
+          </div>
+          <div class="shelf-item-body">${esc(trunc(m.content, 360))}</div>
+          ${m.tags?.length ? `<div class="kanban-card-meta">${m.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join('')}</div>` : ''}
+        </div>`,
+          )
+          .join('')
+      : '<div class="shelf-empty">The shelf is empty. Finished missions leave knowledge behind.</div>';
+  };
+
+  const loadShelf = async (q = '') => {
+    try {
+      const res = await fetch(`/api/kb${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+      renderShelf((await res.json()).entries ?? []);
+    } catch {
+      renderShelf([]);
+    }
+  };
+
+  shelf.addEventListener('click', (e) => {
+    if (e.target === shelf) shelf.hidden = true;
+  });
+  $$('#shelf-close').addEventListener('click', () => { shelf.hidden = true; });
+  $$('#shelf-search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadShelf(e.target.querySelector('input').value.trim());
+  });
+
   // ------------------------------------------------------------- live events
   const es = new EventSource('/api/events');
+
+  es.addEventListener('kb:update', (e) => {
+    const { entry } = JSON.parse(e.data);
+    ui.log(`📚 ${entry.agent} shelved: ${trunc(entry.title, 48)}`);
+    if (!shelf.hidden) loadShelf($$('#shelf-search input').value.trim());
+  });
 
   es.addEventListener('kanban:update', (e) => {
     cards = JSON.parse(e.data).cards ?? [];
@@ -212,6 +274,10 @@ export async function initCrew(sim, ui) {
     openKanban() {
       overlay.hidden = false;
       renderBoard();
+    },
+    openShelf() {
+      shelf.hidden = false;
+      loadShelf();
     },
   };
 }

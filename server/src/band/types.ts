@@ -113,5 +113,7 @@ export interface BandConnection {
   /** Full history relevant to this agent (its messages + messages mentioning it), oldest first. */
   getContext(roomId: string): Promise<IncomingMessage[]>;
   setActivity(roomId: string, working: boolean): Promise<void>;
+  /** Best-effort mirror into Band's org-scoped memories (structured context exchange). */
+  storeMemory(content: string, metadata?: Record<string, unknown>): Promise<void>;
   onTraffic(cb: (t: TrafficEntry) => void): void;
 }

@@ -5,10 +5,12 @@ import { CONFIG } from '../config.ts';
 import { createBandConnection, type MockBandHub } from '../band/index.ts';
 import type { TrafficEntry } from '../band/types.ts';
 import { KanbanStore } from '../kanban.ts';
+import { KnowledgeStore } from '../knowledge.ts';
 import { sharedLlm } from '../llm.ts';
 import { CrewAgent, type ChatFn } from './agent.ts';
 import { Frontdesk, type Mission } from './frontdesk.ts';
 import { kanbanTools } from './kanban-tools.ts';
+import { kbTools } from './kb-tools.ts';
 import { mockChatFor } from './mock-llm.ts';
 import { CREW, FRONTDESK_DESCRIPTION, FRONTDESK_NAME, type CrewMemberDef } from './roles.ts';
 
@@ -23,6 +25,8 @@ export interface CrewRuntimeOptions {
   chatFor?: (def: CrewMemberDef) => ChatFn;
   /** kanban persistence path; default null = memory only (the server passes a real path) */
   kanbanFile?: string | null;
+  /** knowledge base persistence path; default null = memory only */
+  knowledgeFile?: string | null;
   missionTimeoutMs?: number;
   log?: (line: string) => void;
 }
@@ -32,6 +36,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export class CrewRuntime {
   readonly agents: CrewAgent[] = [];
   readonly kanban: KanbanStore;
+  readonly knowledge: KnowledgeStore;
   private frontdesk: Frontdesk;
   private trafficListeners: Array<(t: TrafficEntry) => void> = [];
   private missionListeners: Array<(m: Mission) => void> = [];
@@ -42,7 +47,11 @@ export class CrewRuntime {
   constructor(opts: CrewRuntimeOptions = {}) {
     this.log = opts.log ?? ((line) => console.log(line));
     this.kanban = new KanbanStore(opts.kanbanFile ?? null);
-    const tools = kanbanTools(this.kanban);
+    this.knowledge = new KnowledgeStore(
+      opts.knowledgeFile ?? null,
+      CONFIG.llmMode === 'live' ? (texts) => sharedLlm().embed(texts) : null,
+    );
+    const tools = [...kanbanTools(this.kanban), ...kbTools(this.knowledge)];
     const chatFor =
       opts.chatFor ??
       (CONFIG.llmMode === 'live'

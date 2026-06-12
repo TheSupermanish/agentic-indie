@@ -36,10 +36,14 @@ setInterval(() => {
 // office down, so the crew is optional at runtime.
 let crew: CrewRuntime | null = null;
 try {
-  crew = new CrewRuntime({ kanbanFile: join(SERVER_DATA_DIR, 'kanban.json') });
+  crew = new CrewRuntime({
+    kanbanFile: join(SERVER_DATA_DIR, 'kanban.json'),
+    knowledgeFile: join(SERVER_DATA_DIR, 'knowledge.json'),
+  });
   crew.onTraffic((t) => broadcast('crew:traffic', t));
   crew.onMission((m) => broadcast('crew:mission', m));
   crew.kanban.onChange((cards) => broadcast('kanban:update', { cards }));
+  crew.knowledge.onSave((entry) => broadcast('kb:update', { entry: { ...entry, embedding: undefined } }));
   await crew.start();
 } catch (err) {
   crew = null;
@@ -250,6 +254,19 @@ const server = createServer(async (req, res) => {
     if (path === '/api/kanban' && req.method === 'GET') {
       if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
       return sendJson(res, 200, { cards: crew.kanban.list() });
+    }
+
+    if (path === '/api/kb' && req.method === 'GET') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      const q = (url.searchParams.get('q') ?? '').trim();
+      const strip = (e: { embedding?: number[] }) => ({ ...e, embedding: undefined });
+      if (q) {
+        const hits = await crew.knowledge.search(q, 12);
+        return sendJson(res, 200, {
+          entries: hits.map((h) => ({ ...strip(h.entry), score: h.score })),
+        });
+      }
+      return sendJson(res, 200, { entries: crew.knowledge.list(50).map(strip) });
     }
 
     const roomMatch = path.match(/^\/api\/crew\/room\/([^/]+)\/(log|message)$/);

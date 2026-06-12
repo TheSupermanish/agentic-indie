@@ -51,6 +51,8 @@ interface MockRoom {
 const now = () => new Date().toISOString();
 
 export class MockBandHub {
+  /** org-scoped memory mirror, observable in tests and the offline demo */
+  readonly memories: Array<{ agent: string; content: string; metadata: Record<string, unknown>; at: string }> = [];
   private agents = new Map<string, MockBandConnection>();
   private rooms = new Map<string, MockRoom>();
   /** messageId -> recipientId -> status */
@@ -408,6 +410,10 @@ export class MockBandConnection implements BandConnection {
 
   async setActivity(): Promise<void> {
     // no working indicator in mock mode
+  }
+
+  async storeMemory(content: string, metadata: Record<string, unknown> = {}): Promise<void> {
+    this.hub.memories.push({ agent: this.name, content, metadata, at: now() });
   }
 
   /** hub-internal: a message mentioning this agent arrives */
