@@ -1,0 +1,120 @@
+// Agentic Office server · crew runtime: boots the six crew agents plus Frontdesk,
+// wires their Band traffic into one observable stream, and exposes missions.
+
+import { CONFIG } from '../config.ts';
+import { createBandConnection, type MockBandHub } from '../band/index.ts';
+import type { TrafficEntry } from '../band/types.ts';
+import { sharedLlm } from '../llm.ts';
+import { CrewAgent, type ChatFn } from './agent.ts';
+import { Frontdesk, type Mission } from './frontdesk.ts';
+import { mockChatFor } from './mock-llm.ts';
+import { CREW, FRONTDESK_DESCRIPTION, FRONTDESK_NAME, type CrewMemberDef } from './roles.ts';
+
+export type { Mission } from './frontdesk.ts';
+
+export interface CrewRuntimeOptions {
+  /** tests: isolated mock hub instead of the shared one */
+  hub?: MockBandHub;
+  /** tests / overrides: ChatFn factory per crew member */
+  chatFor?: (def: CrewMemberDef) => ChatFn;
+  missionTimeoutMs?: number;
+  log?: (line: string) => void;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class CrewRuntime {
+  readonly agents: CrewAgent[] = [];
+  private frontdesk: Frontdesk;
+  private trafficListeners: Array<(t: TrafficEntry) => void> = [];
+  private missionListeners: Array<(m: Mission) => void> = [];
+  private seenHumanMessages = new Set<string>();
+  private log: (line: string) => void;
+
+  constructor(opts: CrewRuntimeOptions = {}) {
+    this.log = opts.log ?? ((line) => console.log(line));
+    const chatFor =
+      opts.chatFor ??
+      (CONFIG.llmMode === 'live'
+        ? (def: CrewMemberDef): ChatFn => (req) => sharedLlm().chat(req)
+        : mockChatFor);
+
+    for (const def of CREW) {
+      const connection = createBandConnection(def.name, {
+        description: def.description,
+        hub: opts.hub,
+        log: this.log,
+      });
+      this.watchTraffic(connection.onTraffic.bind(connection));
+      this.agents.push(new CrewAgent({ def, connection, chat: chatFor(def), log: this.log }));
+    }
+
+    const frontdeskConn = createBandConnection(FRONTDESK_NAME, {
+      description: FRONTDESK_DESCRIPTION,
+      hub: opts.hub,
+      log: this.log,
+    });
+    this.watchTraffic(frontdeskConn.onTraffic.bind(frontdeskConn));
+    this.frontdesk = new Frontdesk(frontdeskConn, {
+      timeoutMs: opts.missionTimeoutMs ?? CONFIG.missionTimeoutMs,
+      onUpdate: (mission) => {
+        for (const cb of this.missionListeners) cb(mission);
+      },
+    });
+  }
+
+  async start(): Promise<void> {
+    for (const agent of this.agents) {
+      await agent.start();
+      // live WS connections get a stagger so seven sockets do not race the gateway
+      if (CONFIG.bandMode === 'live') await sleep(150);
+    }
+    await this.frontdesk.start();
+  }
+
+  async stop(): Promise<void> {
+    await Promise.all([...this.agents.map((a) => a.stop()), this.frontdesk.stop()]);
+  }
+
+  startMission(text: string): Promise<Mission> {
+    return this.frontdesk.startMission(text);
+  }
+
+  missions(): Mission[] {
+    return this.frontdesk.list();
+  }
+
+  roster(): Array<{ name: string; role: string; officeAgentId: number; model: string }> {
+    return CREW.map((m) => ({ name: m.name, role: m.role, officeAgentId: m.officeAgentId, model: m.model }));
+  }
+
+  onTraffic(cb: (t: TrafficEntry) => void): void {
+    this.trafficListeners.push(cb);
+  }
+
+  onMission(cb: (m: Mission) => void): void {
+    this.missionListeners.push(cb);
+  }
+
+  /**
+   * Every message/event is sent by exactly one of our agents, so out-taps cover the
+   * whole story without duplicates. In-taps are only forwarded for human senders
+   * (messages typed in the Band web UI), deduped by platform message id.
+   */
+  private watchTraffic(onTraffic: (cb: (t: TrafficEntry) => void) => void): void {
+    onTraffic((t) => {
+      if (t.direction === 'in') {
+        if (t.senderType !== 'User') return;
+        // one human message mentioning two agents taps in on two connections
+        const key = t.messageId ?? `${t.roomId}:${t.at}:${t.content}`;
+        if (this.seenHumanMessages.has(key)) return;
+        this.seenHumanMessages.add(key);
+        if (this.seenHumanMessages.size > 500) {
+          const oldest = this.seenHumanMessages.values().next().value;
+          if (oldest !== undefined) this.seenHumanMessages.delete(oldest);
+        }
+      }
+      for (const cb of this.trafficListeners) cb(t);
+    });
+  }
+}

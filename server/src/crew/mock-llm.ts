@@ -1,0 +1,141 @@
+// Agentic Office server · scripted mock LLM (LLM_MODE=mock).
+// Deterministic ChatFn per crew role so a full mission plays out through Band,
+// tools and all, with no API key: Frontdesk brief -> Nova plans and recruits ->
+// worker delivers -> Beep reviews -> Nova reports back. Used for offline demos
+// and the crew tests.
+
+import type { ChatRequest, ChatResult, ToolCall } from '../llm.ts';
+import type { ChatFn } from './agent.ts';
+import type { CrewMemberDef } from './roles.ts';
+
+let callSeq = 0;
+
+const mkCall = (name: string, args: Record<string, unknown>): ToolCall => ({
+  id: `mock-call-${++callSeq}`,
+  type: 'function',
+  function: { name, arguments: JSON.stringify(args) },
+});
+
+const result = (toolCalls: ToolCall[], content = ''): ChatResult => ({
+  content,
+  toolCalls,
+  finishReason: toolCalls.length ? 'tool_calls' : 'stop',
+  usage: { promptTokens: 0, completionTokens: 0 },
+});
+
+const lastUserText = (req: ChatRequest): string => {
+  for (let i = req.messages.length - 1; i >= 0; i--) {
+    const m = req.messages[i];
+    if (m.role === 'user') return m.content ?? '';
+  }
+  return '';
+};
+
+const assistantTurns = (req: ChatRequest): number =>
+  req.messages.filter((m) => m.role === 'assistant').length;
+
+const missionFrom = (text: string): string => {
+  const m = text.match(/"([\s\S]*?)"/);
+  return (m?.[1] ?? 'the mission').trim();
+};
+
+const senderFrom = (text: string): string =>
+  text.match(/New message from ([A-Za-z]+)/)?.[1] ?? 'Nova';
+
+function novaChat(req: ChatRequest): ChatResult {
+  const text = lastUserText(req);
+  const turn = assistantTurns(req);
+  if (turn >= 2) return result([]);
+
+  if (/New mission from the office/.test(text)) {
+    const mission = missionFrom(text);
+    if (turn === 0) {
+      return result([
+        mkCall('post_thought', {
+          content: `Plan: 1) Mochi drafts the work for "${mission.slice(0, 80)}" 2) Beep reviews 3) report to Frontdesk.`,
+        }),
+        mkCall('lookup_peers', {}),
+      ]);
+    }
+    return result([
+      mkCall('add_participant', { name: 'Mochi' }),
+      mkCall('add_participant', { name: 'Beep' }),
+      mkCall('send_message', {
+        content: `@Mochi please research and draft a first version for this mission: "${mission}". Send me the result when done.`,
+        mentions: ['Mochi'],
+      }),
+    ]);
+  }
+  if (/VERDICT: APPROVED/.test(text)) {
+    const delivered = text.match(/RESULT:[\s\S]*?(?=\nNew message from|\n\n|$)/)?.[0] ?? 'see thread above';
+    return result([
+      mkCall('send_message', {
+        content: `@Frontdesk mission complete. Reviewed and approved by Beep (risk=low).\n\nFinal deliverable:\n${delivered}`,
+        mentions: ['Frontdesk'],
+      }),
+    ]);
+  }
+  if (/VERDICT: REVISE/.test(text)) {
+    return result([
+      mkCall('send_message', {
+        content: `@Mochi Beep requested changes, please revise:\n${text.slice(0, 400)}`,
+        mentions: ['Mochi'],
+      }),
+    ]);
+  }
+  if (/RESULT:/.test(text)) {
+    return result([
+      mkCall('send_message', {
+        content: `@Beep please review this work against the original mission. Reply with a VERDICT line.\n\n${text.match(/RESULT:[\s\S]*$/)?.[0] ?? text.slice(-400)}`,
+        mentions: ['Beep'],
+      }),
+    ]);
+  }
+  return result([
+    mkCall('send_message', { content: `@${senderFrom(text)} noted, thanks.`, mentions: [senderFrom(text)] }),
+  ]);
+}
+
+const WORKER_DELIVERABLES: Record<string, string> = {
+  Mochi:
+    'RESULT: Research brief: the target audience responds best to a playful, concrete pitch. ' +
+    'Recommendation: lead with the live 3D office demo, mention the autonomous crew second. ' +
+    'Confidence: medium (model knowledge only).',
+  Byte:
+    'RESULT: Implementation:\n```js\nexport const greet = (name) => `hello ${name}`;\n```\nUsage: import and call greet("office").',
+  Tofu:
+    'RESULT: Copy draft: "Six tiny agents. One real company. Watch your work get done." ' +
+    'Palette: warm cream base, coral accent. Tone: cozy, confident.',
+  Pixel:
+    'RESULT: Analysis: with the given assumptions, expected throughput is 12 missions/hour; ' +
+    'the bottleneck is review latency (40% of cycle time). Suggest parallel review lanes.',
+};
+
+function workerChat(def: CrewMemberDef): ChatFn {
+  return async (req) => {
+    if (assistantTurns(req) >= 1) return result([]);
+    const text = lastUserText(req);
+    const deliverable = WORKER_DELIVERABLES[def.name] ?? 'RESULT: done.';
+    return result([
+      mkCall('post_thought', { content: `${def.name} is working on: ${missionFrom(text).slice(0, 80)}` }),
+      mkCall('send_message', { content: `@Nova ${deliverable}`, mentions: ['Nova'] }),
+    ]);
+  };
+}
+
+function beepChat(req: ChatRequest): ChatResult {
+  if (assistantTurns(req) >= 1) return result([]);
+  return result([
+    mkCall('send_message', {
+      content:
+        '@Nova VERDICT: APPROVED risk=low\n1. Work matches the mission and is concrete enough to ship.\n2. No blocking findings.',
+      mentions: ['Nova'],
+    }),
+  ]);
+}
+
+export function mockChatFor(def: CrewMemberDef): ChatFn {
+  if (def.name === 'Nova') return async (req) => novaChat(req);
+  if (def.name === 'Beep') return async (req) => beepChat(req);
+  return workerChat(def);
+}

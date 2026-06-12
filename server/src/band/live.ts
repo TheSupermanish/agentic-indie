@@ -105,6 +105,7 @@ export class LiveBandConnection implements BandConnection {
       content,
       senderId: this.agentId,
       senderName: this.name,
+      senderType: 'Agent',
       mentions,
     });
   }
@@ -121,6 +122,7 @@ export class LiveBandConnection implements BandConnection {
       content: event.content,
       senderId: this.agentId,
       senderName: this.name,
+      senderType: 'Agent',
       mentions: [],
     });
   }
@@ -221,6 +223,8 @@ export class LiveBandConnection implements BandConnection {
       content: msg.content,
       senderId: msg.senderId,
       senderName: msg.senderName,
+      senderType: msg.senderType,
+      messageId: msg.id,
       mentions: msg.mentions,
     });
     try {

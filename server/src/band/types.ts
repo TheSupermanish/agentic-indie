@@ -72,6 +72,10 @@ export interface TrafficEntry {
   content: string;
   senderId: string;
   senderName: string;
+  /** 'User' | 'Agent' */
+  senderType: string;
+  /** platform message id when known; lets observers dedup multi-recipient deliveries */
+  messageId?: string;
   mentions: Mention[];
 }
 

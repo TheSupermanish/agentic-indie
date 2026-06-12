@@ -11,6 +11,7 @@ import { connectMongo, memoryCount, mongoReady, recentMemories, recentTasks, rec
 import { buildMissionPrompt } from './prompt.ts';
 import { GeminiRunner } from './gemini-runner.ts';
 import { MockRunner } from './mock-runner.ts';
+import { CrewRuntime } from './crew/index.ts';
 import { AGENTS, type MissionRunner, type Task } from './types.ts';
 
 const runner: MissionRunner = CONFIG.runner === 'mock' ? new MockRunner() : new GeminiRunner();
@@ -27,6 +28,22 @@ function broadcast(event: string, data: unknown): void {
 setInterval(() => {
   for (const res of sseClients) res.write(': ping\n\n');
 }, 25000).unref();
+
+// ---------------------------------------------------------------- indie crew (Band)
+
+// The Agentic Indie crew coordinates through Band (mock hub by default, app.band.ai
+// when BAND_MODE=live). A boot failure (e.g. bad credentials) must not take the
+// office down, so the crew is optional at runtime.
+let crew: CrewRuntime | null = null;
+try {
+  crew = new CrewRuntime();
+  crew.onTraffic((t) => broadcast('crew:traffic', t));
+  crew.onMission((m) => broadcast('crew:mission', m));
+  await crew.start();
+} catch (err) {
+  crew = null;
+  console.error(`indie crew disabled: ${err instanceof Error ? err.message : String(err)}`);
+}
 
 // ---------------------------------------------------------------- task queue
 
@@ -209,6 +226,26 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { memories: await recentMemories(15) });
     }
 
+    if (path === '/api/crew/mission' && req.method === 'POST') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      const body = JSON.parse((await readBody(req)) || '{}') as { text?: string };
+      const text = (body.text ?? '').trim();
+      if (!text) return sendJson(res, 400, { error: 'text required' });
+      if (text.length > 2000) return sendJson(res, 400, { error: 'mission too long' });
+      const mission = await crew.startMission(text);
+      return sendJson(res, 202, { id: mission.id, roomId: mission.roomId });
+    }
+
+    if (path === '/api/crew/state' && req.method === 'GET') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      return sendJson(res, 200, {
+        bandMode: CONFIG.bandMode,
+        llmMode: CONFIG.llmMode,
+        roster: crew.roster(),
+        missions: crew.missions().slice(0, 20),
+      });
+    }
+
     if (path.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });
 
     await serveStatic(res, path);
@@ -233,6 +270,7 @@ server.listen(CONFIG.port, () => {
   console.log(`  office:   http://localhost:${CONFIG.port}/`);
   console.log(`  3D:       http://localhost:${CONFIG.port}/3d/`);
   console.log(`  runner:   ${runner.name}${CONFIG.geminiModel ? ` (${CONFIG.geminiModel})` : ''}`);
+  console.log(`  crew:     ${crew ? `6 agents + Frontdesk via band=${CONFIG.bandMode} llm=${CONFIG.llmMode}` : 'disabled'}`);
   console.log(`  mongodb:  ${mongoStatus.ok ? 'connected' : `NOT CONNECTED (${mongoStatus.error})`}`);
   if (!mongoStatus.ok) {
     console.log(`  hint: set MONGODB_URI in .env (Atlas mongodb+srv://...) or start local Mongo:`);
