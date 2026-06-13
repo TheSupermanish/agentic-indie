@@ -175,6 +175,10 @@ body.compact .roster, body.compact .log, body.compact header.top nav { display: 
   position: relative;
   width: min(1040px, 94vw); height: min(640px, 88vh);
   display: flex; flex-direction: column; overflow: hidden;
+  /* near-opaque: the translucent .card background let the bright 3D office
+     bleed through and read as broken */
+  background: rgba(252, 250, 255, 0.98);
+  box-shadow: 0 20px 60px rgba(74, 66, 87, 0.28);
 }
 .kanban-head {
   display: flex; align-items: center; gap: 10px;
@@ -272,7 +276,7 @@ body.compact .kanban-overlay { display: none; }
 .shelf-item-head .chip { font-size: 10.5px; padding: 1px 6px; }
 .shelf-date { color: var(--ink-soft); font-size: 10.5px; margin-left: auto; }
 .shelf-item-body { font-size: 12px; line-height: 1.5; color: var(--ink); margin-top: 5px; white-space: pre-wrap; }
-.shelf-empty { color: var(--ink-soft); font-size: 12.5px; text-align: center; padding: 40px 0; }
+.shelf-empty { color: var(--ink-soft); font-size: 13px; text-align: center; margin: auto; padding: 40px 20px; max-width: 360px; }
 
 /* filing cabinet (business files) */
 .files-split { flex: 1; display: flex; overflow: hidden; }
