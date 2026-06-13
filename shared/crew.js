@@ -375,17 +375,23 @@ export async function initCrew(sim, ui) {
   }
   renderBoard();
 
+  // only one panel open at a time
+  const panels = [overlay, shelf, cabinet];
+  const hideAll = () => panels.forEach((p) => { p.hidden = true; });
+  const show = (panel) => { hideAll(); panel.hidden = false; };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') hideAll(); });
+
   return {
     openKanban() {
-      overlay.hidden = false;
+      show(overlay);
       renderBoard();
     },
     openShelf() {
-      shelf.hidden = false;
+      show(shelf);
       loadShelf();
     },
     openFiles() {
-      cabinet.hidden = false;
+      show(cabinet);
       loadFiles();
     },
   };

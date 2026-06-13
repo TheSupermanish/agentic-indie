@@ -108,6 +108,25 @@ export class CrewRuntime {
     return this.frontdesk.startMission(text);
   }
 
+  /**
+   * Populate an empty board with a realistic studio backlog so the whiteboard
+   * shows the workflow at a glance. No-op once the board has any cards (so it
+   * does not fight persisted state or duplicate on restart).
+   */
+  seedDemoBoard(): void {
+    if (this.kanban.list().length > 0) return;
+    const seed: Array<{ title: string; column: 'inbox' | 'planned' | 'in_progress' | 'review'; assignee?: string }> = [
+      { title: 'Investigate sign-up drop-off after the pricing page', column: 'inbox' },
+      { title: 'Refresh the brand voice guidelines', column: 'inbox' },
+      { title: 'Competitor teardown for the launch', column: 'planned', assignee: 'Mochi' },
+      { title: 'Rewrite the pricing page copy', column: 'planned', assignee: 'Tofu' },
+      { title: 'Onboarding email sequence (3 emails)', column: 'in_progress', assignee: 'Tofu' },
+      { title: 'Ship the usage-analytics dashboard', column: 'in_progress', assignee: 'Byte' },
+      { title: 'Homepage hero copy', column: 'review', assignee: 'Beep' },
+    ];
+    for (const card of seed) this.kanban.create(card);
+  }
+
   missions(): Mission[] {
     return this.frontdesk.list();
   }

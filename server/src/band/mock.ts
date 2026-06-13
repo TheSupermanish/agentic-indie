@@ -59,6 +59,9 @@ export class MockBandHub {
   private deliveries = new Map<string, Map<string, DeliveryStatus>>();
   private transcriptListeners: Array<(e: TranscriptEntry) => void> = [];
   private seq = 0;
+  // a per-process token so mock room ids never collide with cards/files persisted
+  // by an earlier run (live Band hands out unique UUIDs, so this mimics that)
+  private roomPrefix = `room-${Date.now().toString(36)}`;
 
   register(def: MockAgentDef): MockBandConnection {
     const agentId = `mock-${def.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -217,7 +220,7 @@ export class MockBandHub {
   // --- private ---
 
   private makeRoom(title: string, taskId?: string, creatorId?: string): RoomInfo {
-    const id = `room-${++this.seq}`;
+    const id = `${this.roomPrefix}-${++this.seq}`;
     const room: MockRoom = {
       id,
       title,

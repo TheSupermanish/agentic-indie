@@ -12,6 +12,7 @@ import { buildMissionPrompt } from './prompt.ts';
 import { GeminiRunner } from './gemini-runner.ts';
 import { MockRunner } from './mock-runner.ts';
 import { CrewRuntime } from './crew/index.ts';
+import { setMockPace } from './crew/mock-llm.ts';
 import { AGENTS, type MissionRunner, type Task } from './types.ts';
 
 const runner: MissionRunner = CONFIG.runner === 'mock' ? new MockRunner() : new GeminiRunner();
@@ -46,6 +47,10 @@ try {
   crew.kanban.onChange((cards) => broadcast('kanban:update', { cards }));
   crew.knowledge.onSave((entry) => broadcast('kb:update', { entry: { ...entry, embedding: undefined } }));
   crew.files.onSave((file) => broadcast('files:update', { file }));
+  // in mock mode missions finish instantly; pace them so cards visibly move
+  // through the board, and seed a backlog so the whiteboard is not empty
+  if (CONFIG.llmMode !== 'live') setMockPace(2200);
+  crew.seedDemoBoard();
   await crew.start();
 } catch (err) {
   crew = null;

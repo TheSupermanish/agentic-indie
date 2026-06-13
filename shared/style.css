@@ -10,6 +10,10 @@
 
 * { box-sizing: border-box; }
 
+/* the hidden attribute must win over component display rules (display:flex etc.),
+   otherwise overlays and result cards stay on screen and swallow clicks */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   height: 100%;

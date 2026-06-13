@@ -10,6 +10,14 @@ import type { CrewMemberDef } from './roles.ts';
 
 let callSeq = 0;
 
+// Pacing between mock hops so a kanban card visibly dwells in In progress and
+// Review before Done. 0 in tests (kept fast); the server sets it for the demo.
+let mockPaceMs = 0;
+export const setMockPace = (ms: number): void => {
+  mockPaceMs = ms;
+};
+const pace = () => new Promise<void>((resolve) => setTimeout(resolve, mockPaceMs));
+
 const mkCall = (name: string, args: Record<string, unknown>): ToolCall => ({
   id: `mock-call-${++callSeq}`,
   type: 'function',
@@ -128,6 +136,7 @@ function workerChat(def: CrewMemberDef): ChatFn {
     if (turn === 0) {
       return result([mkCall('kb_recall', { query: missionFrom(text).slice(0, 80) })]);
     }
+    await pace(); // let the card dwell in "In progress"
     const deliverable = WORKER_DELIVERABLES[def.name] ?? 'RESULT: done.';
     return result([
       mkCall('post_thought', { content: `${def.name} is working on: ${missionFrom(text).slice(0, 80)}` }),
@@ -140,8 +149,9 @@ function workerChat(def: CrewMemberDef): ChatFn {
   };
 }
 
-function beepChat(req: ChatRequest): ChatResult {
+async function beepChat(req: ChatRequest): Promise<ChatResult> {
   if (assistantTurns(req) >= 1) return result([]);
+  await pace(); // let the card dwell in "Review"
   return result([
     mkCall('send_message', {
       content:
@@ -153,6 +163,6 @@ function beepChat(req: ChatRequest): ChatResult {
 
 export function mockChatFor(def: CrewMemberDef): ChatFn {
   if (def.name === 'Nova') return async (req) => novaChat(req);
-  if (def.name === 'Beep') return async (req) => beepChat(req);
+  if (def.name === 'Beep') return (req) => beepChat(req);
   return workerChat(def);
 }
