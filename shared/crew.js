@@ -58,12 +58,12 @@ export async function initCrew(sim, ui) {
     $('#kb-cols').innerHTML = COLUMNS.map(([key, label]) => {
       const items = cards.filter((c) => c.column === key);
       return `
-        <div class="kanban-col">
+        <div class="kanban-col" data-col="${key}">
           <div class="kanban-col-head">${label} <span class="kanban-count">${items.length}</span></div>
           ${items
             .map(
               (c) => `
-            <div class="kanban-card ${c.roomId ? 'has-room' : ''}" data-room="${esc(c.roomId ?? '')}" data-title="${esc(c.title)}">
+            <div class="kanban-card ${c.roomId ? 'has-room' : ''}" draggable="true" data-id="${esc(c.id)}" data-room="${esc(c.roomId ?? '')}" data-title="${esc(c.title)}">
               <div class="kanban-card-title">${esc(c.title)}</div>
               <div class="kanban-card-meta">${c.assignee ? `<span class="chip">👤 ${esc(c.assignee)}</span>` : ''}${c.note ? `<span class="kanban-note">${esc(trunc(c.note, 60))}</span>` : ''}</div>
             </div>`,
@@ -72,6 +72,48 @@ export async function initCrew(sim, ui) {
         </div>`;
     }).join('');
   };
+
+  // Trello-style drag and drop: drag a card to another column to move it.
+  // The move is persisted server-side and re-broadcast over SSE to every client.
+  let draggingId = null;
+  const cols = $('#kb-cols');
+  cols.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('.kanban-card');
+    if (!card) return;
+    draggingId = card.dataset.id;
+    e.dataTransfer.effectAllowed = 'move';
+    card.classList.add('dragging');
+  });
+  cols.addEventListener('dragend', () => {
+    cols.querySelectorAll('.dragging').forEach((c) => c.classList.remove('dragging'));
+    cols.querySelectorAll('.kanban-col.drop').forEach((c) => c.classList.remove('drop'));
+    draggingId = null;
+  });
+  cols.addEventListener('dragover', (e) => {
+    if (!draggingId) return;
+    const col = e.target.closest('.kanban-col');
+    if (!col) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    cols.querySelectorAll('.kanban-col.drop').forEach((c) => { if (c !== col) c.classList.remove('drop'); });
+    col.classList.add('drop');
+  });
+  cols.addEventListener('drop', async (e) => {
+    const col = e.target.closest('.kanban-col');
+    const id = draggingId;
+    if (!col || !id) return;
+    e.preventDefault();
+    col.classList.remove('drop');
+    const column = col.dataset.col;
+    // optimistic: move locally now, the SSE kanban:update will reconcile
+    const card = cards.find((c) => c.id === id);
+    if (card && card.column !== column) { card.column = column; renderBoard(); }
+    await fetch(`/api/kanban/${encodeURIComponent(id)}/move`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ column }),
+    }).catch(() => {});
+  });
 
   const appendChatLine = (entry) => {
     const log = $('#kb-chat-log');

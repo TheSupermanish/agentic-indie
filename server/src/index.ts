@@ -13,6 +13,7 @@ import { GeminiRunner } from './gemini-runner.ts';
 import { MockRunner } from './mock-runner.ts';
 import { CrewRuntime } from './crew/index.ts';
 import { setMockPace } from './crew/mock-llm.ts';
+import { isKanbanColumn } from './kanban.ts';
 import { AGENTS, type MissionRunner, type Task } from './types.ts';
 
 const runner: MissionRunner = CONFIG.runner === 'mock' ? new MockRunner() : new GeminiRunner();
@@ -261,6 +262,19 @@ const server = createServer(async (req, res) => {
     if (path === '/api/kanban' && req.method === 'GET') {
       if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
       return sendJson(res, 200, { cards: crew.kanban.list() });
+    }
+
+    const kbMove = path.match(/^\/api\/kanban\/([^/]+)\/move$/);
+    if (kbMove && req.method === 'POST') {
+      if (!crew) return sendJson(res, 503, { error: 'indie crew is not running' });
+      const body = JSON.parse((await readBody(req)) || '{}') as { column?: string };
+      if (!isKanbanColumn(body.column)) return sendJson(res, 400, { error: 'invalid column' });
+      try {
+        const card = crew.kanban.move({ id: decodeURIComponent(kbMove[1]) }, body.column, 'moved by you');
+        return sendJson(res, 200, { card });
+      } catch (err) {
+        return sendJson(res, 404, { error: err instanceof Error ? err.message : String(err) });
+      }
     }
 
     if (path === '/api/kb' && req.method === 'GET') {
