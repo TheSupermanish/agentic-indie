@@ -64,6 +64,9 @@ const server = createServer((req: Req, res: ServerResponse) => {
     if (url === '/api/v1/agent/chats/r1/messages' && req.method === 'POST') {
       return json({ data: { id: 'm-sent' } }, 201);
     }
+    if (url === '/api/v1/agent/chats' && req.method === 'POST') {
+      return json({ data: { id: 'room-new' } }, 201);
+    }
     res.statusCode = 404;
     res.end('not found');
   });
@@ -113,6 +116,16 @@ test('does not retry non-429 4xx and surfaces a typed error', async () => {
     return true;
   });
   assert.equal(seen.length, 1, '400 must not be retried');
+});
+
+test('createChat always wraps in a chat object (the API requires it)', async () => {
+  seen.length = 0;
+  const room = await rest().createChat();
+  assert.equal(room.id, 'room-new');
+  assert.deepEqual(seen[0].body, { chat: {} }, 'empty {} is rejected by the API; must send {chat:{}}');
+
+  await rest().createChat('task-9');
+  assert.deepEqual(seen[1].body, { chat: { task_id: 'task-9' } });
 });
 
 test('send message posts the documented payload', async () => {

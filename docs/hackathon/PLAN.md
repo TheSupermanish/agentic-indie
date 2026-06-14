@@ -41,11 +41,11 @@ The 3D office stops being a toy and becomes mission control for a multi-agent co
 
 | Office agent | Band role | Model via AI/ML API (default) |
 | --- | --- | --- |
-| Nova (PM) | Coordinator: decomposes missions, creates kanban tasks, recruits via lookup_peers + add_participant, routes by @mention, never does the work itself | anthropic/claude-sonnet-4.6 |
-| Mochi (Researcher) | Research: knowledge-base-first recall, briefs with sources | google/gemini-3-flash-preview |
-| Byte (Engineer) | Maker (code): writes code deliverables into business files | anthropic/claude-sonnet-4.6 |
-| Tofu (Designer) | Maker (content): copy, docs, design briefs | google/gemini-3-flash-preview |
-| Pixel (ML Engineer) | Specialist: data/ML subtasks, recruited on demand | deepseek/deepseek-chat |
+| Nova (PM) | Coordinator: decomposes missions, creates kanban tasks, recruits via lookup_peers + add_participant, routes by @mention, never does the work itself | claude-sonnet-4-6 |
+| Mochi (Researcher) | Research: knowledge-base-first recall, briefs with sources | gemini-3.5-flash |
+| Byte (Engineer) | Maker (code): writes code deliverables into business files | claude-sonnet-4-6 |
+| Tofu (Designer) | Maker (content): copy, docs, design briefs | gemini-3.5-flash |
+| Pixel (ML Engineer) | Specialist: data/ML subtasks, recruited on demand | deepseek-chat |
 | Beep (Data Scientist) | Reviewer/QA: verdicts with risk level, revision loop (5-round cap) | gpt-4o-mini cross-checks a maker on a different model family |
 | Frontdesk | Bridge: turns office ask-bar missions into Band rooms, posts the brief @Nova, returns the final report to the office UI | no LLM, deterministic |
 

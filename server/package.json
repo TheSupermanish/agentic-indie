@@ -12,7 +12,8 @@
     "mock": "RUNNER=mock node src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/**/*.test.ts'",
-    "band:smoke": "node src/band/smoke.ts"
+    "band:smoke": "node src/band/smoke.ts",
+    "aiml:smoke": "node src/crew/aiml-smoke.ts"
   },
   "dependencies": {
     "mongodb": "^6.10.0",

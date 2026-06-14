@@ -122,7 +122,9 @@ export class BandRest {
   }
 
   async createChat(taskId?: string): Promise<RoomInfo> {
-    const body = taskId ? { chat: { task_id: taskId } } : {};
+    // the API requires a `chat` object (task_id is optional/nullable), so always
+    // send it: an empty {} is rejected with 422
+    const body = { chat: taskId ? { task_id: taskId } : {} };
     const res = await this.json<{ data: RawRoom }>('POST', '/agent/chats', body);
     return parseRoom(res.data);
   }
@@ -181,20 +183,13 @@ export class BandRest {
   }
 
   /**
-   * Org-scoped memory (no subject_id). The docs show the concept but not the exact
-   * payload wrapper, so try the wrapped shape first and fall back to the flat one.
-   * Note: the memories API may be unavailable on free tier (402/403/404).
+   * Org-scoped memory (no subject_id). Payload shape confirmed against the live
+   * OpenAPI: { memory: { content, metadata, ... } }. The memories API may be
+   * unavailable on the free tier (402/403/404); callers treat this as best-effort.
    */
   async createMemory(content: string, metadata?: Record<string, unknown>): Promise<void> {
-    const body = { content: content.slice(0, 1000), metadata: metadata ?? {} };
-    try {
-      await this.request('POST', '/agent/memories', { memory: body });
-    } catch (err) {
-      if (err instanceof BandRestError && err.status >= 400 && err.status < 500) {
-        await this.request('POST', '/agent/memories', body);
-        return;
-      }
-      throw err;
-    }
+    await this.request('POST', '/agent/memories', {
+      memory: { content: content.slice(0, 1000), metadata: metadata ?? {} },
+    });
   }
 }

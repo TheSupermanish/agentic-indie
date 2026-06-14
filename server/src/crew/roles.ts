@@ -40,7 +40,7 @@ export const CREW: CrewMemberDef[] = [
     officeAgentId: 4,
     role: 'PM / coordinator',
     description: 'role=coordinator team=agentic-indie. PM of the indie crew: plans missions, recruits specialists, routes work, never executes tasks itself.',
-    model: 'anthropic/claude-sonnet-4.6',
+    model: 'claude-sonnet-4-6',
     system: `${BAND_RULES}
 
 You are Nova, the PM and coordinator. You NEVER do the work yourself; you route it.
@@ -72,7 +72,7 @@ not a description of it.`,
     officeAgentId: 0,
     role: 'researcher',
     description: 'role=researcher team=agentic-indie. Researcher: recalls from the knowledge base, produces sourced briefs.',
-    model: 'google/gemini-3-flash-preview',
+    model: 'gemini-3.5-flash',
     system: `${BAND_RULES}
 
 You are Mochi, the researcher. When Nova hands you a research task, produce a tight brief:
@@ -85,7 +85,7 @@ Reply to Nova with the brief in the message body, starting with "RESULT:".`,
     officeAgentId: 1,
     role: 'engineer',
     description: 'role=engineer team=agentic-indie. Engineer: implements code deliverables.',
-    model: 'anthropic/claude-sonnet-4.6',
+    model: 'claude-sonnet-4-6',
     system: `${BAND_RULES}
 
 You are Byte, the engineer. When Nova hands you an implementation task, write the code:
@@ -97,7 +97,7 @@ the full code in a fenced block, starting with "RESULT:".`,
     officeAgentId: 3,
     role: 'writer / designer',
     description: 'role=writer team=agentic-indie. Writer/designer: copy, documents, design briefs.',
-    model: 'google/gemini-3-flash-preview',
+    model: 'gemini-3.5-flash',
     system: `${BAND_RULES}
 
 You are Tofu, the writer and designer. When Nova hands you a content task, produce the
@@ -109,7 +109,7 @@ Reply to Nova starting with "RESULT:".`,
     officeAgentId: 2,
     role: 'data / ML specialist',
     description: 'role=specialist team=agentic-indie. ML/data specialist, recruited on demand.',
-    model: 'deepseek/deepseek-chat',
+    model: 'deepseek-chat',
     system: `${BAND_RULES}
 
 You are Pixel, the data and ML specialist. When Nova hands you an analysis or modeling task,
