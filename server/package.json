@@ -16,7 +16,7 @@
     "aiml:smoke": "node src/crew/aiml-smoke.ts"
   },
   "dependencies": {
-    "mongodb": "^6.10.0",
+    "mongodb": "^7.9.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
